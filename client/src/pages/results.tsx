@@ -1,0 +1,422 @@
+import { Link, useParams } from "wouter";
+import { useQuery } from "@tanstack/react-query";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Badge } from "@/components/ui/badge";
+import { Progress } from "@/components/ui/progress";
+import { Skeleton } from "@/components/ui/skeleton";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { type ProfileScan, type RiskLevel } from "@shared/schema";
+import { 
+  Shield, 
+  ArrowLeft,
+  CheckCircle,
+  AlertTriangle,
+  XCircle,
+  HelpCircle,
+  Camera,
+  Clock,
+  Users,
+  Activity,
+  AlertCircle,
+  ThumbsUp,
+  Search
+} from "lucide-react";
+
+const riskColors: Record<RiskLevel, { bg: string; text: string; border: string }> = {
+  low: { bg: "bg-green-500/10", text: "text-green-600 dark:text-green-400", border: "border-green-500/20" },
+  medium: { bg: "bg-yellow-500/10", text: "text-yellow-600 dark:text-yellow-400", border: "border-yellow-500/20" },
+  high: { bg: "bg-red-500/10", text: "text-red-600 dark:text-red-400", border: "border-red-500/20" },
+};
+
+const riskLabels: Record<RiskLevel, string> = {
+  low: "Low Risk",
+  medium: "Medium Risk",
+  high: "High Risk",
+};
+
+const statusIcons = {
+  verified: <CheckCircle className="h-4 w-4 text-green-500" />,
+  suspicious: <AlertTriangle className="h-4 w-4 text-yellow-500" />,
+  unverified: <XCircle className="h-4 w-4 text-red-500" />,
+  unknown: <HelpCircle className="h-4 w-4 text-muted-foreground" />,
+};
+
+const statusLabels = {
+  verified: "Verified",
+  suspicious: "Suspicious",
+  unverified: "Not Verified",
+  unknown: "Unknown",
+};
+
+function ResultsSkeleton() {
+  return (
+    <div className="space-y-6">
+      <Card>
+        <CardContent className="pt-6">
+          <div className="flex items-center gap-4">
+            <Skeleton className="h-20 w-20 rounded-full" />
+            <div className="space-y-2 flex-1">
+              <Skeleton className="h-6 w-48" />
+              <Skeleton className="h-4 w-32" />
+              <Skeleton className="h-8 w-24" />
+            </div>
+          </div>
+        </CardContent>
+      </Card>
+      <div className="grid md:grid-cols-2 gap-6">
+        <Card>
+          <CardContent className="pt-6">
+            <Skeleton className="h-4 w-32 mb-4" />
+            <Skeleton className="h-32 w-full" />
+          </CardContent>
+        </Card>
+        <Card>
+          <CardContent className="pt-6">
+            <Skeleton className="h-4 w-32 mb-4" />
+            <Skeleton className="h-32 w-full" />
+          </CardContent>
+        </Card>
+      </div>
+    </div>
+  );
+}
+
+export default function Results() {
+  const { id } = useParams<{ id: string }>();
+
+  const { data: scan, isLoading, error } = useQuery<ProfileScan>({
+    queryKey: ["/api/scan", id],
+  });
+
+  if (isLoading) {
+    return (
+      <div className="min-h-screen bg-background">
+        <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+          <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+            <Link href="/">
+              <div className="flex items-center gap-2 cursor-pointer">
+                <Shield className="h-8 w-8 text-primary" />
+                <span className="font-bold text-xl">Catfish Finder</span>
+              </div>
+            </Link>
+            <ThemeToggle />
+          </div>
+        </header>
+        <main className="max-w-4xl mx-auto px-6 py-12">
+          <ResultsSkeleton />
+        </main>
+      </div>
+    );
+  }
+
+  if (error || !scan) {
+    return (
+      <div className="min-h-screen bg-background">
+        <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+          <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+            <Link href="/">
+              <div className="flex items-center gap-2 cursor-pointer">
+                <Shield className="h-8 w-8 text-primary" />
+                <span className="font-bold text-xl">Catfish Finder</span>
+              </div>
+            </Link>
+            <ThemeToggle />
+          </div>
+        </header>
+        <main className="max-w-4xl mx-auto px-6 py-12">
+          <Card>
+            <CardContent className="py-12 text-center">
+              <AlertCircle className="h-12 w-12 text-destructive mx-auto mb-4" />
+              <h2 className="text-xl font-semibold mb-2">Results Not Found</h2>
+              <p className="text-muted-foreground mb-6">
+                We couldn't find the verification results you're looking for.
+              </p>
+              <Link href="/scan">
+                <Button data-testid="button-new-scan">
+                  <Search className="h-4 w-4 mr-2" />
+                  Start New Scan
+                </Button>
+              </Link>
+            </CardContent>
+          </Card>
+        </main>
+      </div>
+    );
+  }
+
+  const risk = riskColors[scan.riskLevel];
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Navigation */}
+      <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+          <Link href="/">
+            <div className="flex items-center gap-2 cursor-pointer">
+              <Shield className="h-8 w-8 text-primary" />
+              <span className="font-bold text-xl" data-testid="text-logo">Catfish Finder</span>
+            </div>
+          </Link>
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <main className="max-w-4xl mx-auto px-6 py-12">
+        <Link href="/scan">
+          <Button variant="ghost" className="mb-6" data-testid="button-back">
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Scan Another Profile
+          </Button>
+        </Link>
+
+        {/* Main Result Card */}
+        <Card className="mb-6" data-testid="card-main-result">
+          <CardContent className="pt-6">
+            <div className="flex flex-col md:flex-row md:items-center gap-6">
+              <div className={`w-24 h-24 rounded-full ${risk.bg} ${risk.border} border-2 flex items-center justify-center shrink-0`}>
+                <span className={`text-3xl font-bold ${risk.text}`}>
+                  {scan.verificationScore}
+                </span>
+              </div>
+              <div className="flex-1">
+                <div className="flex flex-wrap items-center gap-2 mb-2">
+                  <h1 className="text-2xl font-bold" data-testid="text-username">@{scan.username}</h1>
+                  <Badge variant="secondary" data-testid="badge-platform">
+                    {scan.platform}
+                  </Badge>
+                </div>
+                <p className="text-sm text-muted-foreground mb-3 break-all" data-testid="text-profile-url">
+                  {scan.profileUrl}
+                </p>
+                <Badge 
+                  className={`${risk.bg} ${risk.text} ${risk.border} border`}
+                  data-testid="badge-risk-level"
+                >
+                  {scan.riskLevel === "low" && <CheckCircle className="h-3 w-3 mr-1" />}
+                  {scan.riskLevel === "medium" && <AlertTriangle className="h-3 w-3 mr-1" />}
+                  {scan.riskLevel === "high" && <XCircle className="h-3 w-3 mr-1" />}
+                  {riskLabels[scan.riskLevel]}
+                </Badge>
+              </div>
+              <div className="text-right">
+                <div className="text-sm text-muted-foreground">Verification Score</div>
+                <div className="w-48">
+                  <Progress 
+                    value={scan.verificationScore} 
+                    className="h-3 mt-2"
+                    indicatorClassName={
+                      scan.verificationScore <= 40 
+                        ? "bg-red-500" 
+                        : scan.verificationScore <= 60 
+                          ? "bg-yellow-500" 
+                          : "bg-green-500"
+                    }
+                    data-testid="progress-score"
+                  />
+                </div>
+                <div className="text-xs text-muted-foreground mt-1">
+                  {scan.verificationScore}/100
+                </div>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="grid md:grid-cols-2 gap-6 mb-6">
+          {/* Account Metrics */}
+          <Card data-testid="card-account-metrics">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Activity className="h-5 w-5 text-primary" />
+                Account Metrics
+              </CardTitle>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                  <Clock className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm">Account Age</span>
+                </div>
+                <span className="font-medium" data-testid="text-account-age">{scan.accountMetrics.accountAge}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm">Followers</span>
+                </div>
+                <span className="font-medium" data-testid="text-followers">{scan.accountMetrics.followerCount.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                  <Users className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm">Following</span>
+                </div>
+                <span className="font-medium" data-testid="text-following">{scan.accountMetrics.followingCount.toLocaleString()}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm">Posts</span>
+                </div>
+                <span className="font-medium" data-testid="text-posts">{scan.accountMetrics.postCount}</span>
+              </div>
+              <div className="flex justify-between items-center">
+                <div className="flex items-center gap-2">
+                  <Activity className="h-4 w-4 text-muted-foreground" />
+                  <span className="text-sm">Engagement Rate</span>
+                </div>
+                <span className="font-medium" data-testid="text-engagement">{scan.accountMetrics.engagementRate.toFixed(1)}%</span>
+              </div>
+            </CardContent>
+          </Card>
+
+          {/* Image Analysis - Only for Standard and Premium tiers */}
+          {scan.imageAnalysis && (
+            <Card data-testid="card-image-analysis">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg flex items-center gap-2">
+                  <Camera className="h-5 w-5 text-primary" />
+                  Image Analysis
+                </CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                <div className="flex justify-between items-center">
+                  <span className="text-sm">Reverse Image Matches</span>
+                  <Badge 
+                    variant={scan.imageAnalysis.reverseImageMatches > 5 ? "destructive" : "secondary"}
+                    data-testid="badge-image-matches"
+                  >
+                    {scan.imageAnalysis.reverseImageMatches} found
+                  </Badge>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm">Possible Stock Photo</span>
+                  <Badge 
+                    variant={scan.imageAnalysis.possibleStockPhoto ? "destructive" : "secondary"}
+                    data-testid="badge-stock-photo"
+                  >
+                    {scan.imageAnalysis.possibleStockPhoto ? "Yes" : "No"}
+                  </Badge>
+                </div>
+                <div className="flex justify-between items-center">
+                  <span className="text-sm">Face Detected</span>
+                  <Badge 
+                    variant={scan.imageAnalysis.faceDetected ? "secondary" : "outline"}
+                    data-testid="badge-face-detected"
+                  >
+                    {scan.imageAnalysis.faceDetected ? "Yes" : "No"}
+                  </Badge>
+                </div>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        {/* Data Points */}
+        <Card className="mb-6" data-testid="card-data-points">
+          <CardHeader className="pb-4">
+            <CardTitle className="text-lg">Verification Data Points</CardTitle>
+            <CardDescription>
+              Detailed analysis of profile authenticity indicators
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <div className="grid gap-3">
+              {scan.dataPoints.map((point, index) => (
+                <div 
+                  key={index}
+                  className="flex items-center justify-between p-3 rounded-md bg-muted/50"
+                  data-testid={`row-datapoint-${index}`}
+                >
+                  <div className="flex items-center gap-3">
+                    {statusIcons[point.status]}
+                    <div>
+                      <div className="font-medium">{point.name}</div>
+                      <div className="text-sm text-muted-foreground">{point.description}</div>
+                    </div>
+                  </div>
+                  <Badge variant="outline" className="shrink-0">
+                    {statusLabels[point.status]}
+                  </Badge>
+                </div>
+              ))}
+            </div>
+          </CardContent>
+        </Card>
+
+        <div className="grid md:grid-cols-2 gap-6">
+          {/* Red Flags */}
+          {scan.redFlags.length > 0 && (
+            <Card data-testid="card-red-flags">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg flex items-center gap-2 text-red-500">
+                  <AlertCircle className="h-5 w-5" />
+                  Red Flags ({scan.redFlags.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-2">
+                  {scan.redFlags.map((flag, index) => (
+                    <li 
+                      key={index}
+                      className="flex items-start gap-2 text-sm"
+                      data-testid={`text-red-flag-${index}`}
+                    >
+                      <XCircle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
+                      <span>{flag}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+
+          {/* Green Flags */}
+          {scan.greenFlags.length > 0 && (
+            <Card data-testid="card-green-flags">
+              <CardHeader className="pb-4">
+                <CardTitle className="text-lg flex items-center gap-2 text-green-500">
+                  <ThumbsUp className="h-5 w-5" />
+                  Positive Signs ({scan.greenFlags.length})
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <ul className="space-y-2">
+                  {scan.greenFlags.map((flag, index) => (
+                    <li 
+                      key={index}
+                      className="flex items-start gap-2 text-sm"
+                      data-testid={`text-green-flag-${index}`}
+                    >
+                      <CheckCircle className="h-4 w-4 text-green-500 shrink-0 mt-0.5" />
+                      <span>{flag}</span>
+                    </li>
+                  ))}
+                </ul>
+              </CardContent>
+            </Card>
+          )}
+        </div>
+
+        {/* Action Buttons */}
+        <div className="flex flex-col sm:flex-row gap-4 mt-8">
+          <Link href="/scan" className="flex-1">
+            <Button variant="outline" className="w-full" data-testid="button-scan-another">
+              <Search className="h-4 w-4 mr-2" />
+              Scan Another Profile
+            </Button>
+          </Link>
+          <Button 
+            variant="secondary" 
+            className="flex-1"
+            onClick={() => window.print()}
+            data-testid="button-print-report"
+          >
+            Save Report
+          </Button>
+        </div>
+      </main>
+    </div>
+  );
+}

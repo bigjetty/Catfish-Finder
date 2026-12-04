@@ -1,0 +1,395 @@
+import { type ProfileScan, type InsertScanRequest, type Platform, type DataPoint, type RiskLevel, type SubscriptionTier, tierConfig, usageLimits, usageRecords, subscriptions } from "@shared/schema";
+import { randomUUID } from "crypto";
+import { db } from "./db";
+import { eq } from "drizzle-orm";
+
+export interface UsageInfo {
+  tier: SubscriptionTier;
+  dailyUsed: number;
+  monthlyUsed: number;
+  dailyLimit: number | null;
+  monthlyLimit: number | null;
+  canScan: boolean;
+  remainingToday: number | null;
+  remainingThisMonth: number | null;
+}
+
+export interface SubscriptionInfo {
+  tier: string;
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+  expiresAt: Date;
+  isActive: boolean;
+}
+
+export interface IStorage {
+  createScan(request: InsertScanRequest, userId: string): Promise<ProfileScan>;
+  getScan(id: string): Promise<ProfileScan | undefined>;
+  getAllScans(): Promise<ProfileScan[]>;
+  getUsage(userId: string, tier: SubscriptionTier): Promise<UsageInfo>;
+  checkAndIncrementUsage(userId: string, tier: SubscriptionTier): Promise<{ allowed: boolean; usage: UsageInfo }>;
+  saveSubscription(userId: string, tier: string, stripeCustomerId: string | null, stripeSubscriptionId: string | null): Promise<void>;
+  getSubscription(userId: string): Promise<SubscriptionInfo | null>;
+  hasActiveSubscription(userId: string): Promise<boolean>;
+}
+
+function extractUsername(url: string, platform: Platform): string {
+  try {
+    const urlObj = new URL(url);
+    const pathParts = urlObj.pathname.split('/').filter(Boolean);
+    return pathParts[0] || 'unknown_user';
+  } catch {
+    return 'unknown_user';
+  }
+}
+
+function createSeededRandom(seed: number) {
+  let state = seed;
+  return (max: number): number => {
+    state = (state * 1103515245 + 12345) & 0x7fffffff;
+    return Math.floor((state / 0x7fffffff) * (max + 1));
+  };
+}
+
+function generateMockAnalysis(url: string, platform: Platform, tier: SubscriptionTier): Omit<ProfileScan, 'id' | 'profileUrl' | 'platform' | 'scannedAt' | 'tier'> {
+  const username = extractUsername(url, platform);
+  const tierData = tierConfig[tier];
+  const includedDataPoints = tierData.dataPointsIncluded;
+  
+  const hash = url.split('').reduce((a, b) => {
+    a = ((a << 5) - a) + b.charCodeAt(0);
+    return a & a;
+  }, 0);
+  
+  const random = createSeededRandom(Math.abs(hash) || 1);
+  
+  const accountAgeMonths = random(60) + 1;
+  const followerCount = random(50000) + 50;
+  const followingCount = random(2000) + 10;
+  const postCount = random(500) + 5;
+  const engagementRate = (random(100) / 10) + 0.5;
+  
+  const followerRatio = followerCount / (followingCount || 1);
+  const isNewAccount = accountAgeMonths < 6;
+  const lowPosts = postCount < 10;
+  const suspiciousRatio = followerRatio < 0.1 || followerRatio > 100;
+  
+  const reverseImageMatches = random(15);
+  const possibleStockPhoto = reverseImageMatches > 8;
+  const faceDetected = random(100) > 20;
+  
+  let score = 100;
+  if (isNewAccount) score -= 20;
+  if (lowPosts) score -= 15;
+  if (suspiciousRatio) score -= 25;
+  if (!faceDetected) score -= 5;
+  score = Math.max(0, Math.min(100, score));
+  
+  let riskLevel: RiskLevel = 'low';
+  if (score < 50) riskLevel = 'high';
+  else if (score < 75) riskLevel = 'medium';
+  
+  const allDataPoints: DataPoint[] = [
+    {
+      name: 'Profile Photo',
+      status: 'verified',
+      description: reverseImageMatches > 3 
+        ? `Profile found on ${reverseImageMatches} platforms - consistent online presence` 
+        : 'Profile photo analyzed',
+      weight: 25,
+    },
+    {
+      name: 'Account Age',
+      status: isNewAccount ? 'suspicious' : 'verified',
+      description: isNewAccount 
+        ? `Account is only ${accountAgeMonths} months old` 
+        : `Account has been active for ${accountAgeMonths} months`,
+      weight: 20,
+    },
+    {
+      name: 'Follower Ratio',
+      status: suspiciousRatio ? 'suspicious' : 'verified',
+      description: suspiciousRatio 
+        ? 'Unusual follower to following ratio' 
+        : 'Normal follower to following ratio',
+      weight: 15,
+    },
+    {
+      name: 'Posting Activity',
+      status: lowPosts ? 'suspicious' : 'verified',
+      description: lowPosts 
+        ? `Only ${postCount} posts - limited activity` 
+        : `${postCount} posts with regular activity`,
+      weight: 15,
+    },
+    {
+      name: 'Engagement Rate',
+      status: engagementRate < 1 ? 'suspicious' : 'verified',
+      description: engagementRate < 1 
+        ? 'Very low engagement on posts' 
+        : `${engagementRate.toFixed(1)}% engagement rate`,
+      weight: 15,
+    },
+    {
+      name: 'Profile Completeness',
+      status: 'verified',
+      description: 'Bio, location, and links provided',
+      weight: 10,
+    },
+    {
+      name: 'Bio Analysis',
+      status: 'verified',
+      description: 'Bio content appears authentic',
+      weight: 10,
+    },
+    {
+      name: 'Link Verification',
+      status: 'verified',
+      description: 'External links verified and active',
+      weight: 10,
+    },
+  ];
+  
+  const dataPoints = allDataPoints.filter(dp => includedDataPoints.includes(dp.name));
+  
+  const redFlags: string[] = [];
+  const greenFlags: string[] = [];
+  
+  if (tier !== 'basic') {
+    if (isNewAccount) redFlags.push('Account was created recently');
+    if (lowPosts) redFlags.push('Very few posts for the account age');
+    if (suspiciousRatio) redFlags.push('Suspicious follower to following ratio');
+    if (engagementRate < 1) redFlags.push('Engagement rate is unusually low');
+    
+    if (!isNewAccount) greenFlags.push('Account has been active for a significant time');
+    if (!lowPosts) greenFlags.push('Regular posting activity detected');
+    if (!suspiciousRatio) greenFlags.push('Healthy follower to following ratio');
+    if (engagementRate >= 2) greenFlags.push('Good engagement from followers');
+    if (faceDetected) greenFlags.push('Clear face visible in profile photo');
+    if (reverseImageMatches > 3) greenFlags.push('Profile photo found on multiple platforms');
+  }
+  
+  const includeImageAnalysis = tier === 'standard' || tier === 'premium';
+  
+  return {
+    username,
+    verificationScore: score,
+    riskLevel,
+    dataPoints,
+    imageAnalysis: includeImageAnalysis ? {
+      reverseImageMatches,
+      possibleStockPhoto,
+      faceDetected,
+    } : null,
+    accountMetrics: {
+      accountAge: `${accountAgeMonths} months`,
+      followerCount,
+      followingCount,
+      postCount,
+      engagementRate,
+    },
+    redFlags,
+    greenFlags,
+  };
+}
+
+export class MemStorage implements IStorage {
+  private scans: Map<string, ProfileScan>;
+
+  constructor() {
+    this.scans = new Map();
+  }
+
+  private getTodayKey(): string {
+    return new Date().toISOString().split('T')[0];
+  }
+
+  private getMonthKey(): string {
+    const now = new Date();
+    return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  }
+
+  private async getOrCreateUsageRecord(userId: string): Promise<{ dailyCount: number; monthlyCount: number; lastDayReset: string; lastMonthReset: string }> {
+    const today = this.getTodayKey();
+    const month = this.getMonthKey();
+
+    // Try to get existing record from database
+    const existing = await db.select().from(usageRecords).where(eq(usageRecords.id, userId)).limit(1);
+    
+    if (existing.length === 0) {
+      // Create new record
+      const newRecord = {
+        id: userId,
+        dailyCount: 0,
+        monthlyCount: 0,
+        lastDayReset: today,
+        lastMonthReset: month,
+      };
+      await db.insert(usageRecords).values(newRecord);
+      return newRecord;
+    }
+
+    let record = existing[0];
+    let needsUpdate = false;
+
+    // Reset daily count if it's a new day
+    if (record.lastDayReset !== today) {
+      record = { ...record, dailyCount: 0, lastDayReset: today };
+      needsUpdate = true;
+    }
+
+    // Reset monthly count if it's a new month
+    if (record.lastMonthReset !== month) {
+      record = { ...record, monthlyCount: 0, lastMonthReset: month };
+      needsUpdate = true;
+    }
+
+    if (needsUpdate) {
+      await db.update(usageRecords)
+        .set({ dailyCount: record.dailyCount, monthlyCount: record.monthlyCount, lastDayReset: record.lastDayReset, lastMonthReset: record.lastMonthReset })
+        .where(eq(usageRecords.id, userId));
+    }
+
+    return record;
+  }
+
+  async getUsage(userId: string, tier: SubscriptionTier): Promise<UsageInfo> {
+    const record = await this.getOrCreateUsageRecord(userId);
+    const limits = usageLimits[tier];
+
+    let canScan = true;
+    let remainingToday: number | null = null;
+    let remainingThisMonth: number | null = null;
+
+    if (limits.dailyLimit !== null) {
+      remainingToday = Math.max(0, limits.dailyLimit - record.dailyCount);
+      if (record.dailyCount >= limits.dailyLimit) {
+        canScan = false;
+      }
+    }
+
+    if (limits.monthlyLimit !== null) {
+      remainingThisMonth = Math.max(0, limits.monthlyLimit - record.monthlyCount);
+      if (record.monthlyCount >= limits.monthlyLimit) {
+        canScan = false;
+      }
+    }
+
+    return {
+      tier,
+      dailyUsed: record.dailyCount,
+      monthlyUsed: record.monthlyCount,
+      dailyLimit: limits.dailyLimit,
+      monthlyLimit: limits.monthlyLimit,
+      canScan,
+      remainingToday,
+      remainingThisMonth,
+    };
+  }
+
+  async checkAndIncrementUsage(userId: string, tier: SubscriptionTier): Promise<{ allowed: boolean; usage: UsageInfo }> {
+    // Enforce tier from subscription record, not from caller (prevents tier escalation)
+    const subscription = await this.getSubscription(userId);
+    const enforcedTier: SubscriptionTier = subscription?.isActive 
+      ? (subscription.tier as SubscriptionTier) 
+      : 'basic';
+    
+    const usage = await this.getUsage(userId, enforcedTier);
+    
+    if (!usage.canScan) {
+      return { allowed: false, usage };
+    }
+
+    // Increment usage in database
+    const record = await this.getOrCreateUsageRecord(userId);
+    await db.update(usageRecords)
+      .set({ 
+        dailyCount: record.dailyCount + 1, 
+        monthlyCount: record.monthlyCount + 1,
+        updatedAt: new Date(),
+      })
+      .where(eq(usageRecords.id, userId));
+
+    // Return updated usage with enforced tier
+    const updatedUsage = await this.getUsage(userId, enforcedTier);
+    return { allowed: true, usage: updatedUsage };
+  }
+
+  async createScan(request: InsertScanRequest, userId: string): Promise<ProfileScan> {
+    const id = randomUUID();
+    const tier = request.tier || 'basic';
+    const analysis = generateMockAnalysis(request.profileUrl, request.platform, tier);
+    
+    const scan: ProfileScan = {
+      id,
+      profileUrl: request.profileUrl,
+      platform: request.platform,
+      tier,
+      scannedAt: new Date(),
+      ...analysis,
+    };
+    
+    this.scans.set(id, scan);
+    return scan;
+  }
+
+  async getScan(id: string): Promise<ProfileScan | undefined> {
+    return this.scans.get(id);
+  }
+
+  async getAllScans(): Promise<ProfileScan[]> {
+    return Array.from(this.scans.values());
+  }
+
+  async saveSubscription(userId: string, tier: string, stripeCustomerId: string | null, stripeSubscriptionId: string | null): Promise<void> {
+    const expiresAt = new Date();
+    expiresAt.setDate(expiresAt.getDate() + 30);
+
+    const existing = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
+    
+    if (existing.length > 0) {
+      await db.update(subscriptions)
+        .set({ 
+          tier, 
+          stripeCustomerId, 
+          stripeSubscriptionId, 
+          expiresAt,
+        })
+        .where(eq(subscriptions.id, userId));
+    } else {
+      await db.insert(subscriptions).values({
+        id: userId,
+        tier,
+        stripeCustomerId,
+        stripeSubscriptionId,
+        expiresAt,
+      });
+    }
+  }
+
+  async getSubscription(userId: string): Promise<SubscriptionInfo | null> {
+    const result = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
+    
+    if (result.length === 0) {
+      return null;
+    }
+
+    const sub = result[0];
+    const isActive = sub.expiresAt > new Date();
+
+    return {
+      tier: sub.tier,
+      stripeCustomerId: sub.stripeCustomerId,
+      stripeSubscriptionId: sub.stripeSubscriptionId,
+      expiresAt: sub.expiresAt,
+      isActive,
+    };
+  }
+
+  async hasActiveSubscription(userId: string): Promise<boolean> {
+    const sub = await this.getSubscription(userId);
+    return sub !== null && sub.isActive;
+  }
+}
+
+export const storage = new MemStorage();

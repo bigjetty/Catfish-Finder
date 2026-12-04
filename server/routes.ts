@@ -1,0 +1,194 @@
+import type { Express } from "express";
+import { createServer, type Server } from "http";
+import { storage } from "./storage";
+import { insertScanRequestSchema, subscriptionTiers, type SubscriptionTier } from "@shared/schema";
+import { z } from "zod";
+import { db } from "./db";
+import { sql } from "drizzle-orm";
+// PayPal functions are imported lazily to prevent crash if credentials are not set
+let paypalModule: typeof import("./paypal") | null = null;
+async function getPaypalModule() {
+  if (!paypalModule) {
+    paypalModule = await import("./paypal");
+  }
+  return paypalModule;
+}
+
+function getUserId(req: any): string {
+  // Use session ID, IP address, or a combination as user identifier
+  const ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
+  const sessionId = req.headers['x-session-id'] || '';
+  return `${ip}-${sessionId}`.slice(0, 64);
+}
+
+export async function registerRoutes(
+  httpServer: Server,
+  app: Express
+): Promise<Server> {
+  
+  // Get usage for a specific tier
+  app.get("/api/usage/:tier", async (req, res) => {
+    try {
+      const { tier } = req.params;
+      if (!subscriptionTiers.includes(tier as SubscriptionTier)) {
+        return res.status(400).json({ message: "Invalid tier" });
+      }
+      const userId = getUserId(req);
+      const usage = await storage.getUsage(userId, tier as SubscriptionTier);
+      res.json(usage);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to get usage" });
+    }
+  });
+
+  app.post("/api/scan", async (req, res) => {
+    try {
+      const validatedData = insertScanRequestSchema.parse(req.body);
+      const userId = getUserId(req);
+      
+      // Check for active subscription and get the tier they PAID for (not client-provided)
+      const subscription = await storage.getSubscription(userId);
+      if (!subscription || !subscription.isActive) {
+        return res.status(403).json({ 
+          message: "Subscription required. Please subscribe to scan profiles.",
+          requiresSubscription: true,
+        });
+      }
+      
+      // Use the tier from their subscription, NOT from the request (prevents tier escalation)
+      const tier = subscription.tier as SubscriptionTier;
+      
+      // Check and increment usage based on their actual paid tier
+      const { allowed, usage } = await storage.checkAndIncrementUsage(userId, tier);
+      
+      if (!allowed) {
+        const limitType = usage.dailyLimit !== null ? 'daily' : 'monthly';
+        const limit = usage.dailyLimit !== null ? usage.dailyLimit : usage.monthlyLimit;
+        return res.status(429).json({ 
+          message: `You've reached your ${limitType} scan limit (${limit} scans). Please upgrade your plan or wait for the limit to reset.`,
+          usage,
+        });
+      }
+      
+      // Create scan with the tier from subscription (not client-provided)
+      const scanData = { ...validatedData, tier };
+      const scan = await storage.createScan(scanData, userId);
+      res.status(201).json({ ...scan, usage });
+    } catch (error) {
+      if (error instanceof z.ZodError) {
+        res.status(400).json({ 
+          message: "Invalid request data", 
+          errors: error.errors 
+        });
+      } else {
+        res.status(500).json({ message: "Failed to create scan" });
+      }
+    }
+  });
+
+  app.get("/api/scan/:id", async (req, res) => {
+    try {
+      const { id } = req.params;
+      const scan = await storage.getScan(id);
+      
+      if (!scan) {
+        res.status(404).json({ message: "Scan not found" });
+        return;
+      }
+      
+      res.json(scan);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to retrieve scan" });
+    }
+  });
+
+  app.get("/api/scans", async (req, res) => {
+    try {
+      const scans = await storage.getAllScans();
+      res.json(scans);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to retrieve scans" });
+    }
+  });
+
+  // Check subscription status
+  app.get("/api/subscription/status", async (req, res) => {
+    try {
+      const userId = getUserId(req);
+      const subscription = await storage.getSubscription(userId);
+      
+      if (!subscription) {
+        return res.json({ hasSubscription: false });
+      }
+
+      res.json({
+        hasSubscription: subscription.isActive,
+        tier: subscription.tier,
+        expiresAt: subscription.expiresAt.getTime(),
+      });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to check subscription" });
+    }
+  });
+
+  // PayPal routes
+  app.get("/paypal/setup", async (req, res) => {
+    try {
+      const paypal = await getPaypalModule();
+      await paypal.loadPaypalDefault(req, res);
+    } catch (error: any) {
+      res.status(500).json({ error: "PayPal not configured. Please add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET." });
+    }
+  });
+
+  app.post("/paypal/order", async (req, res) => {
+    try {
+      const paypal = await getPaypalModule();
+      await paypal.createPaypalOrder(req, res);
+    } catch (error: any) {
+      res.status(500).json({ error: "PayPal not configured. Please add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET." });
+    }
+  });
+
+  app.post("/paypal/order/:orderID/capture", async (req, res) => {
+    try {
+      const paypal = await getPaypalModule();
+      await paypal.capturePaypalOrder(req, res);
+    } catch (error: any) {
+      res.status(500).json({ error: "PayPal not configured. Please add PAYPAL_CLIENT_ID and PAYPAL_CLIENT_SECRET." });
+    }
+  });
+
+  // Verify PayPal payment and save subscription
+  app.post("/api/paypal/verify", async (req, res) => {
+    try {
+      const { order_id, tier } = req.body;
+      
+      if (!order_id || !tier) {
+        return res.status(400).json({ message: "Order ID and tier are required", valid: false });
+      }
+
+      const validTiers = ['basic', 'standard', 'premium'];
+      if (!validTiers.includes(tier)) {
+        return res.status(400).json({ message: "Invalid tier", valid: false });
+      }
+
+      const userId = getUserId(req);
+      
+      // Save subscription with PayPal order ID as the reference
+      await storage.saveSubscription(userId, tier, `paypal_${order_id}`, order_id);
+
+      res.json({
+        valid: true,
+        tier,
+        orderId: order_id,
+        expiresAt: Date.now() + (30 * 24 * 60 * 60 * 1000),
+      });
+    } catch (error: any) {
+      console.error('PayPal verification error:', error);
+      res.status(500).json({ message: error.message || "Failed to verify payment", valid: false });
+    }
+  });
+
+  return httpServer;
+}

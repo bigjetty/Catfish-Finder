@@ -1,0 +1,476 @@
+import { Link, useLocation, useSearch } from "wouter";
+import { useForm } from "react-hook-form";
+import { zodResolver } from "@hookform/resolvers/zod";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useState, useEffect } from "react";
+import { Button } from "@/components/ui/button";
+import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
+import { Input } from "@/components/ui/input";
+import { Badge } from "@/components/ui/badge";
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
+import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
+import { ThemeToggle } from "@/components/theme-toggle";
+import { useToast } from "@/hooks/use-toast";
+import { apiRequest } from "@/lib/queryClient";
+import { insertScanRequestSchema, platforms, subscriptionTiers, tierConfig, type InsertScanRequest, type ProfileScan, type SubscriptionTier } from "@shared/schema";
+import { 
+  Shield, 
+  Search, 
+  ArrowLeft, 
+  Loader2,
+  AlertCircle,
+  Info,
+  CheckCircle,
+  Crown,
+  Zap
+} from "lucide-react";
+import { SiInstagram, SiFacebook, SiTiktok, SiLinkedin, SiSnapchat, SiWhatsapp, SiTelegram } from "react-icons/si";
+
+interface UsageInfo {
+  tier: SubscriptionTier;
+  dailyUsed: number;
+  monthlyUsed: number;
+  dailyLimit: number | null;
+  monthlyLimit: number | null;
+  canScan: boolean;
+  remainingToday: number | null;
+  remainingThisMonth: number | null;
+}
+
+const ADMIN_CODE = "catfish finder admin";
+
+const platformIcons: Record<string, JSX.Element> = {
+  instagram: <SiInstagram className="h-4 w-4" />,
+  facebook: <SiFacebook className="h-4 w-4" />,
+  tiktok: <SiTiktok className="h-4 w-4" />,
+  linkedin: <SiLinkedin className="h-4 w-4" />,
+  snapchat: <SiSnapchat className="h-4 w-4" />,
+  whatsapp: <SiWhatsapp className="h-4 w-4" />,
+  telegram: <SiTelegram className="h-4 w-4" />,
+};
+
+const platformLabels: Record<string, string> = {
+  instagram: "Instagram",
+  facebook: "Facebook",
+  twitter: "X (Twitter)",
+  tiktok: "TikTok",
+  linkedin: "LinkedIn",
+  "dating-app": "Dating App",
+  snapchat: "Snapchat",
+  whatsapp: "What's Up App",
+  telegram: "Telegram",
+  other: "Other Platform",
+};
+
+interface ServerSubscriptionStatus {
+  hasSubscription: boolean;
+  tier?: string;
+  expiresAt?: number;
+}
+
+export default function Scan() {
+  const [, setLocation] = useLocation();
+  const searchString = useSearch();
+  const { toast } = useToast();
+  const queryClient = useQueryClient();
+  const [adminCode, setAdminCode] = useState("");
+  const [isAdmin, setIsAdmin] = useState(() => {
+    return localStorage.getItem('catfish_admin') === 'true';
+  });
+
+  // Check subscription status from server
+  const { data: subscriptionStatus, isLoading: subscriptionLoading } = useQuery<ServerSubscriptionStatus>({
+    queryKey: ['/api/subscription/status'],
+    enabled: !isAdmin,
+  });
+
+  useEffect(() => {
+    localStorage.setItem('catfish_admin', isAdmin ? 'true' : 'false');
+  }, [isAdmin]);
+
+  useEffect(() => {
+    if (isAdmin) return;
+    if (subscriptionLoading) return;
+    if (subscriptionStatus && !subscriptionStatus.hasSubscription) {
+      setLocation('/#pricing');
+    }
+  }, [isAdmin, subscriptionLoading, subscriptionStatus, setLocation]);
+  
+  const urlParams = new URLSearchParams(searchString);
+  const tierFromUrl = urlParams.get('tier') as SubscriptionTier | null;
+  const defaultTier: SubscriptionTier = (tierFromUrl && subscriptionTiers.includes(tierFromUrl)) 
+    ? tierFromUrl 
+    : (subscriptionStatus?.tier as SubscriptionTier) || 'basic';
+
+  const handleAdminCheck = () => {
+    if (adminCode.toLowerCase().trim() === ADMIN_CODE) {
+      setIsAdmin(true);
+      toast({
+        title: "Code Applied",
+        description: "You now have free access to all features.",
+      });
+    } else {
+      toast({
+        title: "Invalid Code",
+        description: "That code is not recognized. Please check and try again.",
+        variant: "destructive",
+      });
+    }
+  };
+  
+  const form = useForm<InsertScanRequest>({
+    resolver: zodResolver(insertScanRequestSchema),
+    defaultValues: {
+      profileUrl: "",
+      platform: "instagram",
+      tier: defaultTier,
+    },
+  });
+  
+  const selectedTier = form.watch('tier') || defaultTier;
+
+  // Fetch usage info for the selected tier
+  const { data: usageInfo, isLoading: usageLoading, refetch: refetchUsage } = useQuery<UsageInfo>({
+    queryKey: ['/api/usage', selectedTier],
+    enabled: !isAdmin,
+    staleTime: 0, // Always refetch to get current usage
+    refetchOnMount: true,
+  });
+
+  const scanMutation = useMutation({
+    mutationFn: async (data: InsertScanRequest): Promise<ProfileScan & { usage?: UsageInfo }> => {
+      const response = await apiRequest("POST", "/api/scan", data);
+      if (!response.ok) {
+        const errorData = await response.json();
+        throw new Error(errorData.message || "Failed to scan profile");
+      }
+      return response.json();
+    },
+    onSuccess: (data) => {
+      queryClient.invalidateQueries({ queryKey: ['/api/usage', selectedTier] });
+      toast({
+        title: "Scan Complete",
+        description: "Profile verification results are ready.",
+      });
+      setLocation(`/results/${data.id}`);
+    },
+    onError: (error: Error) => {
+      toast({
+        title: "Scan Failed",
+        description: error.message || "Unable to scan profile. Please try again.",
+        variant: "destructive",
+      });
+    },
+  });
+
+  const onSubmit = (data: InsertScanRequest) => {
+    if (!isAdmin && usageInfo && !usageInfo.canScan) {
+      toast({
+        title: "Limit Reached",
+        description: "You've used all your scans. Upgrade your plan for more.",
+        variant: "destructive",
+      });
+      return;
+    }
+    scanMutation.mutate(data);
+  };
+
+  if (!isAdmin && subscriptionLoading) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <Loader2 className="h-8 w-8 animate-spin text-primary" />
+      </div>
+    );
+  }
+
+  if (!isAdmin && subscriptionStatus && !subscriptionStatus.hasSubscription) {
+    return (
+      <div className="min-h-screen bg-background flex items-center justify-center">
+        <div className="text-center">
+          <Loader2 className="h-8 w-8 animate-spin text-primary mx-auto mb-4" />
+          <p className="text-muted-foreground">Redirecting to pricing...</p>
+        </div>
+      </div>
+    );
+  }
+
+  return (
+    <div className="min-h-screen bg-background">
+      {/* Navigation */}
+      <header className="sticky top-0 z-50 border-b bg-background/95 backdrop-blur supports-[backdrop-filter]:bg-background/60">
+        <div className="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4">
+          <Link href="/">
+            <div className="flex items-center gap-2 cursor-pointer">
+              <Shield className="h-8 w-8 text-primary" />
+              <span className="font-bold text-xl" data-testid="text-logo">Catfish Finder</span>
+            </div>
+          </Link>
+          <ThemeToggle />
+        </div>
+      </header>
+
+      <main className="max-w-2xl mx-auto px-6 py-12">
+        <Link href="/">
+          <Button variant="ghost" className="mb-6" data-testid="button-back">
+            <ArrowLeft className="h-4 w-4 mr-2" />
+            Back to Home
+          </Button>
+        </Link>
+
+        <Card data-testid="card-scan-form">
+          <CardHeader>
+            <CardTitle className="flex items-center gap-2">
+              <Search className="h-6 w-6 text-primary" />
+              Verify a Profile
+            </CardTitle>
+            <CardDescription>
+              Enter the profile URL you want to verify. We'll analyze multiple data points 
+              to assess the authenticity of the account.
+            </CardDescription>
+          </CardHeader>
+          <CardContent>
+            <Form {...form}>
+              <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
+                {isAdmin && (
+                  <div className="bg-green-500/20 border-2 border-green-500 rounded-md p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                    <div className="flex items-center gap-3">
+                      <Crown className="h-6 w-6 text-green-500 shrink-0" />
+                      <div>
+                        <p className="font-semibold text-green-600 dark:text-green-400">Admin Mode Active</p>
+                        <p className="text-sm text-muted-foreground">Free access to all features</p>
+                      </div>
+                    </div>
+                    <Button 
+                      type="button" 
+                      variant="destructive" 
+                      size="sm"
+                      onClick={() => {
+                        setIsAdmin(false);
+                        localStorage.removeItem('catfish_admin');
+                        toast({
+                          title: "Admin Mode Disabled",
+                          description: "You are now using regular subscription mode.",
+                        });
+                        refetchUsage();
+                      }}
+                      data-testid="button-clear-admin"
+                    >
+                      Exit Admin Mode
+                    </Button>
+                  </div>
+                )}
+
+                {!isAdmin && (
+                  <div className="bg-muted/30 border border-border rounded-md p-4">
+                    <div className="flex items-center gap-2 mb-2">
+                      <Crown className="h-4 w-4 text-muted-foreground" />
+                      <span className="text-sm font-medium">Have a promo or referral code?</span>
+                    </div>
+                    <div className="flex gap-2">
+                      <Input
+                        placeholder="Enter code..."
+                        value={adminCode}
+                        onChange={(e) => setAdminCode(e.target.value)}
+                        className="flex-1"
+                        data-testid="input-promo-code"
+                      />
+                      <Button 
+                        type="button" 
+                        variant="outline" 
+                        onClick={handleAdminCheck}
+                        data-testid="button-apply-code"
+                      >
+                        Apply
+                      </Button>
+                    </div>
+                  </div>
+                )}
+
+                <FormField
+                  control={form.control}
+                  name="tier"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Plan {isAdmin && <Badge variant="secondary" className="ml-2">Free for Admin</Badge>}</FormLabel>
+                      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                        {subscriptionTiers.map((tierKey) => {
+                          const tier = tierConfig[tierKey];
+                          const isSelected = field.value === tierKey;
+                          return (
+                            <button
+                              key={tierKey}
+                              type="button"
+                              onClick={() => field.onChange(tierKey)}
+                              className={`p-4 rounded-md border text-center transition-colors ${
+                                isSelected 
+                                  ? 'border-primary bg-primary/10' 
+                                  : 'border-border hover:border-primary/50'
+                              }`}
+                              data-testid={`button-tier-${tierKey}`}
+                            >
+                              <div className="font-semibold">{tier.name}</div>
+                              {isAdmin ? (
+                                <div className="text-lg font-bold text-green-500">FREE</div>
+                              ) : (
+                                <div className="text-lg font-bold">{tier.priceLabel}</div>
+                              )}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="platform"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Platform</FormLabel>
+                      <Select onValueChange={field.onChange} defaultValue={field.value}>
+                        <FormControl>
+                          <SelectTrigger data-testid="select-platform">
+                            <SelectValue placeholder="Select a platform" />
+                          </SelectTrigger>
+                        </FormControl>
+                        <SelectContent>
+                          {platforms.map((platform) => (
+                            <SelectItem key={platform} value={platform} data-testid={`option-platform-${platform}`}>
+                              <div className="flex items-center gap-2">
+                                {platformIcons[platform]}
+                                <span>{platformLabels[platform]}</span>
+                              </div>
+                            </SelectItem>
+                          ))}
+                        </SelectContent>
+                      </Select>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                <FormField
+                  control={form.control}
+                  name="profileUrl"
+                  render={({ field }) => (
+                    <FormItem>
+                      <FormLabel>Username</FormLabel>
+                      <FormControl>
+                        <Input 
+                          placeholder="Enter username (e.g. johndoe)" 
+                          {...field}
+                          data-testid="input-username"
+                        />
+                      </FormControl>
+                      <FormMessage />
+                    </FormItem>
+                  )}
+                />
+
+                {/* Usage indicator */}
+                {!isAdmin && usageLoading && (
+                  <div className="rounded-md p-4 flex items-center gap-3 bg-muted/50 border border-border">
+                    <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+                    <span className="text-sm text-muted-foreground">Checking scan limits...</span>
+                  </div>
+                )}
+                {!isAdmin && !usageLoading && usageInfo && (
+                  <div className={`rounded-md p-4 flex items-start gap-3 ${
+                    usageInfo.canScan 
+                      ? 'bg-primary/10 border border-primary/20' 
+                      : 'bg-destructive/10 border border-destructive/20'
+                  }`}>
+                    <Zap className={`h-5 w-5 shrink-0 mt-0.5 ${
+                      usageInfo.canScan ? 'text-primary' : 'text-destructive'
+                    }`} />
+                    <div className="text-sm">
+                      <p className="font-medium mb-1">
+                        {usageInfo.canScan ? 'Scans Remaining' : 'Limit Reached'}
+                      </p>
+                      {usageInfo.dailyLimit !== null ? (
+                        <p className="text-muted-foreground">
+                          <span className="font-semibold text-foreground">{usageInfo.remainingToday}</span> of {usageInfo.dailyLimit} scans left today
+                        </p>
+                      ) : usageInfo.monthlyLimit !== null ? (
+                        <p className="text-muted-foreground">
+                          <span className="font-semibold text-foreground">{usageInfo.remainingThisMonth}</span> of {usageInfo.monthlyLimit} scans left this month
+                        </p>
+                      ) : null}
+                      {!usageInfo.canScan && (
+                        <Link href="/#pricing">
+                          <Button variant="outline" size="sm" className="mt-2" data-testid="button-upgrade-plan">
+                            Upgrade Plan
+                          </Button>
+                        </Link>
+                      )}
+                    </div>
+                  </div>
+                )}
+
+                <div className="bg-muted/50 rounded-md p-4 flex items-start gap-3">
+                  <Info className="h-5 w-5 text-muted-foreground shrink-0 mt-0.5" />
+                  <div className="text-sm text-muted-foreground">
+                    <p className="font-medium text-foreground mb-1">
+                      {tierConfig[selectedTier].name} Plan includes:
+                    </p>
+                    <ul className="space-y-1">
+                      {tierConfig[selectedTier].features.map((feature, index) => (
+                        <li key={index} className="flex items-center gap-2">
+                          <CheckCircle className="h-3 w-3 text-green-500 shrink-0" />
+                          <span>{feature}</span>
+                        </li>
+                      ))}
+                    </ul>
+                  </div>
+                </div>
+
+                <Button 
+                  type="submit" 
+                  className="w-full"
+                  disabled={scanMutation.isPending || usageLoading || (!isAdmin && usageInfo && !usageInfo.canScan)}
+                  data-testid="button-submit-scan"
+                >
+                  {scanMutation.isPending ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Analyzing Profile...
+                    </>
+                  ) : usageLoading && !isAdmin ? (
+                    <>
+                      <Loader2 className="h-4 w-4 mr-2 animate-spin" />
+                      Checking Limits...
+                    </>
+                  ) : !isAdmin && usageInfo && !usageInfo.canScan ? (
+                    <>
+                      <AlertCircle className="h-4 w-4 mr-2" />
+                      Limit Reached - Upgrade to Continue
+                    </>
+                  ) : (
+                    <>
+                      <Search className="h-4 w-4 mr-2" />
+                      Start Verification
+                    </>
+                  )}
+                </Button>
+              </form>
+            </Form>
+
+            {scanMutation.isError && (
+              <div className="mt-4 p-4 bg-destructive/10 border border-destructive/20 rounded-md flex items-start gap-3">
+                <AlertCircle className="h-5 w-5 text-destructive shrink-0 mt-0.5" />
+                <div>
+                  <p className="font-medium text-destructive">Scan Failed</p>
+                  <p className="text-sm text-muted-foreground">
+                    {scanMutation.error?.message || "Unable to analyze this profile. Please check the URL and try again."}
+                  </p>
+                </div>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+      </main>
+    </div>
+  );
+}
