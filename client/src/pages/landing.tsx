@@ -20,7 +20,6 @@ import {
 } from "lucide-react";
 import { SiInstagram, SiFacebook, SiTiktok, SiLinkedin, SiSnapchat } from "react-icons/si";
 import { tierConfig, subscriptionTiers, type SubscriptionTier } from "@shared/schema";
-import creatorPhoto from "@assets/Screenshot_20251130-183215.Instagram_1767737598513.png";
 import PayPalMeButton from "@/components/PayPalMeButton";
 
 function AnimatedFishLogo({ className = "" }: { className?: string }) {
@@ -453,12 +452,6 @@ export default function Landing() {
               <span className="font-semibold" data-testid="img-logo-footer">Catfish Finder</span>
             </div>
             <div className="flex items-center gap-3">
-              <img 
-                src={creatorPhoto} 
-                alt="Jesse W Adams" 
-                className="w-10 h-10 rounded-full object-cover border-2 border-primary"
-                data-testid="img-creator"
-              />
               <span className="text-sm text-muted-foreground">
                 Created by <span className="font-medium text-foreground">Jesse W Adams</span>
               </span>
