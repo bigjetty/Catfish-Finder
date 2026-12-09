@@ -21,6 +21,7 @@ import {
 import { SiInstagram, SiFacebook, SiTiktok, SiLinkedin, SiSnapchat } from "react-icons/si";
 import { tierConfig, subscriptionTiers, type SubscriptionTier } from "@shared/schema";
 import PayPalMeButton from "@/components/PayPalMeButton";
+import { ownerPhoto } from "@/assets/owner-photo";
 
 function AnimatedFishLogo({ className = "" }: { className?: string }) {
   return (
@@ -452,6 +453,12 @@ export default function Landing() {
               <span className="font-semibold" data-testid="img-logo-footer">Catfish Finder</span>
             </div>
             <div className="flex items-center gap-3">
+              <img
+                src={ownerPhoto}
+                alt="Jesse W Adams"
+                className="h-11 w-11 rounded-full object-cover"
+                data-testid="img-owner-photo"
+              />
               <span className="text-sm text-muted-foreground">
                 Created by <span className="font-medium text-foreground">Jesse W Adams</span>
               </span>
