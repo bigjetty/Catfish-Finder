@@ -46,6 +46,19 @@ export async function registerRoutes(
       const validatedData = insertScanRequestSchema.parse(req.body);
       const userId = getUserId(req);
       
+      // A redeemed promo code grants free, unlimited scans. This is checked
+      // server-side before the subscription/trial logic, so it cannot be
+      // faked from the client.
+      const promo = await storage.hasActivePromo(userId);
+      if (promo.hasPromo) {
+        // Promo scans use the tier picked on the form and show the full
+        // analysis, including red/green flags and the score breakdown.
+        const promoTier = validatedData.tier || 'basic';
+        const scan = await storage.createScan({ ...validatedData, tier: promoTier }, userId, { isTrial: true });
+        res.status(201).json({ ...scan, promo: true });
+        return;
+      }
+
       // Check for active subscription and get the tier they PAID for (not client-provided)
       const subscription = await storage.getSubscription(userId);
       if (!subscription || !subscription.isActive) {
@@ -129,7 +142,8 @@ export async function registerRoutes(
       const userId = getUserId(req);
       const subscription = await storage.getSubscription(userId);
       
-      if (!subscription) {
+      // A promo-code marker is not a paid subscription.
+      if (!subscription || subscription.tier === 'promo') {
         return res.json({ hasSubscription: false });
       }
 
@@ -151,6 +165,36 @@ export async function registerRoutes(
       res.json({ trialUsed });
     } catch (error) {
       res.status(500).json({ message: "Failed to check trial status" });
+    }
+  });
+
+  // Redeem a promo code for free scans. Validated server-side against the
+  // PROMO_CODES list; the client never decides whether a code is valid.
+  app.post("/api/promo/redeem", async (req, res) => {
+    try {
+      const { code } = req.body ?? {};
+      if (!code || typeof code !== "string") {
+        return res.status(400).json({ valid: false, message: "Enter a promo code." });
+      }
+      const userId = getUserId(req);
+      const result = await storage.redeemPromoCode(userId, code);
+      if (!result.ok) {
+        return res.status(400).json({ valid: false, message: result.message });
+      }
+      res.json({ valid: true, code: result.code, message: result.message });
+    } catch (error) {
+      res.status(500).json({ valid: false, message: "Could not apply that code. Please try again." });
+    }
+  });
+
+  // Check whether this visitor has a redeemed promo code
+  app.get("/api/promo/status", async (req, res) => {
+    try {
+      const userId = getUserId(req);
+      const promo = await storage.hasActivePromo(userId);
+      res.json(promo);
+    } catch (error) {
+      res.status(500).json({ message: "Failed to check promo status" });
     }
   });
 

@@ -73,10 +73,16 @@ export default function Scan() {
   const searchString = useSearch();
   const { toast } = useToast();
   const queryClient = useQueryClient();
-  const [adminCode, setAdminCode] = useState("");
+  const [codeInput, setCodeInput] = useState("");
   const [isAdmin, setIsAdmin] = useState(() => {
     return localStorage.getItem('catfish_admin') === 'true';
   });
+
+  // Promo code (server-validated): a redeemed code grants free scans.
+  // The server is the source of truth — the browser only mirrors it.
+  // promoJustApplied is an optimistic flag so the page doesn't redirect
+  // to pricing in the moment between redeeming and the status refetch.
+  const [promoJustApplied, setPromoJustApplied] = useState(false);
 
   // One free trial scan ("Try it on us"). The browser flag mirrors the
   // server-side record so the gate works instantly; the server is the
@@ -98,6 +104,12 @@ export default function Scan() {
     enabled: !isAdmin,
   });
 
+  // Check whether this visitor has a redeemed promo code
+  const { data: promoStatus, isLoading: promoLoading } = useQuery<{ hasPromo: boolean; code: string | null }>({
+    queryKey: ['/api/promo/status'],
+    enabled: !isAdmin,
+  });
+
   // Server is the source of truth for trial usage: if it says the trial was
   // used, mirror that into the browser flag.
   useEffect(() => {
@@ -108,8 +120,10 @@ export default function Scan() {
   }, [trialStatus, freeTrialUsed, FREE_TRIAL_KEY]);
 
   const hasSubscription = !!subscriptionStatus?.hasSubscription;
+  const hasPromo = !!promoStatus?.hasPromo || promoJustApplied;
+  const promoLabel = promoStatus?.code || null;
   const trialUsed = trialStatus ? trialStatus.trialUsed : freeTrialUsed;
-  const isTrialMode = !isAdmin && !hasSubscription && !trialUsed;
+  const isTrialMode = !isAdmin && !hasSubscription && !hasPromo && !trialUsed;
 
   useEffect(() => {
     localStorage.setItem('catfish_admin', isAdmin ? 'true' : 'false');
@@ -117,14 +131,16 @@ export default function Scan() {
 
   useEffect(() => {
     if (isAdmin) return;
-    if (subscriptionLoading) return;
+    if (subscriptionLoading || promoLoading) return;
     if (!subscriptionStatus) return;
-    // Subscribed users always have access. Visitors without a subscription
-    // get one free trial scan; once it is used they go to pricing.
+    // Subscribed users and promo-code holders always have access. Visitors
+    // without a subscription get one free trial scan; once it is used they
+    // go to pricing.
     if (subscriptionStatus.hasSubscription) return;
+    if (hasPromo) return;
     if (!trialUsed) return;
     setLocation('/#pricing');
-  }, [isAdmin, subscriptionLoading, subscriptionStatus, trialUsed, setLocation]);
+  }, [isAdmin, subscriptionLoading, promoLoading, subscriptionStatus, hasPromo, trialUsed, setLocation]);
   
   const urlParams = new URLSearchParams(searchString);
   const tierFromUrl = urlParams.get('tier') as SubscriptionTier | null;
@@ -132,14 +148,42 @@ export default function Scan() {
     ? tierFromUrl 
     : (subscriptionStatus?.tier as SubscriptionTier) || 'basic';
 
-  const handleAdminCheck = () => {
-    if (adminCode.toLowerCase().trim() === ADMIN_CODE) {
+  const handleCodeApply = async () => {
+    // Jesse's own admin code still works as before (client-side).
+    if (codeInput.toLowerCase().trim() === ADMIN_CODE) {
       setIsAdmin(true);
       toast({
         title: "Code Applied",
         description: "You now have free access to all features.",
       });
-    } else {
+      return;
+    }
+    // Promo codes are validated on the server so they can't be faked
+    // by editing local storage or client state.
+    try {
+      const res = await fetch("/api/promo/redeem", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code: codeInput }),
+        credentials: "include",
+      });
+      const result = await res.json();
+      if (res.ok && result.valid) {
+        setPromoJustApplied(true);
+        setCodeInput("");
+        queryClient.invalidateQueries({ queryKey: ['/api/promo/status'] });
+        toast({
+          title: "Promo Code Applied",
+          description: result.message || "You now have free scans.",
+        });
+      } else {
+        toast({
+          title: "Invalid Code",
+          description: result.message || "That code is not recognized. Please check and try again.",
+          variant: "destructive",
+        });
+      }
+    } catch (error) {
       toast({
         title: "Invalid Code",
         description: "That code is not recognized. Please check and try again.",
@@ -162,13 +206,13 @@ export default function Scan() {
   // Fetch usage info for the selected tier
   const { data: usageInfo, isLoading: usageLoading, refetch: refetchUsage } = useQuery<UsageInfo>({
     queryKey: ['/api/usage', selectedTier],
-    enabled: !isAdmin,
+    enabled: !isAdmin && !hasPromo,
     staleTime: 0, // Always refetch to get current usage
     refetchOnMount: true,
   });
 
   const scanMutation = useMutation({
-    mutationFn: async (data: InsertScanRequest): Promise<ProfileScan & { usage?: UsageInfo; trial?: boolean }> => {
+    mutationFn: async (data: InsertScanRequest): Promise<ProfileScan & { usage?: UsageInfo; trial?: boolean; promo?: boolean }> => {
       const response = await apiRequest("POST", "/api/scan", data);
       if (!response.ok) {
         const errorData = await response.json();
@@ -198,7 +242,7 @@ export default function Scan() {
   });
 
   const onSubmit = (data: InsertScanRequest) => {
-    if (!isAdmin && !isTrialMode && usageInfo && !usageInfo.canScan) {
+    if (!isAdmin && !hasPromo && !isTrialMode && usageInfo && !usageInfo.canScan) {
       toast({
         title: "Limit Reached",
         description: "You've used all your scans. Upgrade your plan for more.",
@@ -217,7 +261,7 @@ export default function Scan() {
     );
   }
 
-  if (!isAdmin && subscriptionStatus && !subscriptionStatus.hasSubscription && trialUsed) {
+  if (!isAdmin && !hasPromo && subscriptionStatus && !subscriptionStatus.hasSubscription && trialUsed) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
@@ -294,24 +338,34 @@ export default function Scan() {
                   </div>
                 )}
 
-                {!isAdmin && (
+                {hasPromo && !isAdmin && (
+                  <div className="bg-green-500/20 border-2 border-green-500 rounded-md p-4 flex items-center gap-3" data-testid="banner-promo-active">
+                    <Crown className="h-6 w-6 text-green-500 shrink-0" />
+                    <div>
+                      <p className="font-semibold text-green-600 dark:text-green-400">Promo Code Active{promoLabel ? ` — ${promoLabel}` : ""}</p>
+                      <p className="text-sm text-muted-foreground">Free scans unlocked</p>
+                    </div>
+                  </div>
+                )}
+
+                {!isAdmin && !hasPromo && (
                   <div className="bg-muted/30 border border-border rounded-md p-4">
                     <div className="flex items-center gap-2 mb-2">
                       <Crown className="h-4 w-4 text-muted-foreground" />
-                      <span className="text-sm font-medium">Have a promo or referral code?</span>
+                      <span className="text-sm font-medium">Promo code</span>
                     </div>
                     <div className="flex gap-2">
                       <Input
                         placeholder="Enter code..."
-                        value={adminCode}
-                        onChange={(e) => setAdminCode(e.target.value)}
+                        value={codeInput}
+                        onChange={(e) => setCodeInput(e.target.value)}
                         className="flex-1"
                         data-testid="input-promo-code"
                       />
                       <Button 
                         type="button" 
                         variant="outline" 
-                        onClick={handleAdminCheck}
+                        onClick={handleCodeApply}
                         data-testid="button-apply-code"
                       >
                         Apply
@@ -417,13 +471,13 @@ export default function Scan() {
                 />
 
                 {/* Usage indicator */}
-                {!isAdmin && !isTrialMode && usageLoading && (
+                {!isAdmin && !hasPromo && !isTrialMode && usageLoading && (
                   <div className="rounded-md p-4 flex items-center gap-3 bg-muted/50 border border-border">
                     <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                     <span className="text-sm text-muted-foreground">Checking scan limits...</span>
                   </div>
                 )}
-                {!isAdmin && !isTrialMode && !usageLoading && usageInfo && (
+                {!isAdmin && !hasPromo && !isTrialMode && !usageLoading && usageInfo && (
                   <div className={`rounded-md p-4 flex items-start gap-3 ${
                     usageInfo.canScan 
                       ? 'bg-primary/10 border border-primary/20' 
@@ -476,7 +530,7 @@ export default function Scan() {
                 <Button 
                   type="submit" 
                   className="w-full"
-                  disabled={scanMutation.isPending || (!isTrialMode && usageLoading) || (!isAdmin && !isTrialMode && usageInfo && !usageInfo.canScan)}
+                  disabled={scanMutation.isPending || (!isTrialMode && !hasPromo && usageLoading) || (!isAdmin && !hasPromo && !isTrialMode && usageInfo && !usageInfo.canScan)}
                   data-testid="button-submit-scan"
                 >
                   {scanMutation.isPending ? (
@@ -484,12 +538,12 @@ export default function Scan() {
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                       Analyzing Profile...
                     </>
-                  ) : usageLoading && !isAdmin && !isTrialMode ? (
+                  ) : usageLoading && !isAdmin && !hasPromo && !isTrialMode ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                       Checking Limits...
                     </>
-                  ) : !isAdmin && !isTrialMode && usageInfo && !usageInfo.canScan ? (
+                  ) : !isAdmin && !hasPromo && !isTrialMode && usageInfo && !usageInfo.canScan ? (
                     <>
                       <AlertCircle className="h-4 w-4 mr-2" />
                       Limit Reached - Upgrade to Continue

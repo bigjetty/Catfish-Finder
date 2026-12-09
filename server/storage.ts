@@ -2,6 +2,7 @@ import { type ProfileScan, type InsertScanRequest, type Platform, type DataPoint
 import { randomUUID } from "crypto";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
+import { getPromoCode } from "./promo";
 
 export interface UsageInfo {
   tier: SubscriptionTier;
@@ -33,6 +34,8 @@ export interface IStorage {
   hasActiveSubscription(userId: string): Promise<boolean>;
   isTrialUsed(userId: string): Promise<boolean>;
   markTrialUsed(userId: string): Promise<void>;
+  redeemPromoCode(userId: string, code: string): Promise<{ ok: boolean; code?: string; message: string }>;
+  hasActivePromo(userId: string): Promise<{ hasPromo: boolean; code: string | null }>;
 }
 
 function extractUsername(url: string, platform: Platform): string {
@@ -435,6 +438,58 @@ export class MemStorage implements IStorage {
         expiresAt: expiredAt,
       });
     }
+  }
+
+  // Promo codes grant free scans. A redemption is recorded as a marker row
+  // in the subscriptions table (same pattern as the free-trial marker):
+  // tier 'promo', stripeSubscriptionId 'promo_<CODE>', expires far in the
+  // future so it never lapses. It never counts as a paid subscription —
+  // routes check for it explicitly before the subscription logic, and
+  // /api/subscription/status excludes promo rows. If the visitor later buys
+  // a real subscription, saveSubscription upserts this same row into the
+  // paid plan (the promo marker is replaced).
+  async hasActivePromo(userId: string): Promise<{ hasPromo: boolean; code: string | null }> {
+    const result = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
+    if (result.length === 0) return { hasPromo: false, code: null };
+    const row = result[0];
+    if (row.tier !== 'promo' || row.expiresAt <= new Date()) return { hasPromo: false, code: null };
+    const code = (row.stripeSubscriptionId || '').replace(/^promo_/, '') || null;
+    return { hasPromo: true, code };
+  }
+
+  async redeemPromoCode(userId: string, code: string): Promise<{ ok: boolean; code?: string; message: string }> {
+    const promo = getPromoCode(code);
+    if (!promo) {
+      return { ok: false, message: "That code is not recognized. Please check and try again." };
+    }
+
+    const existing = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
+    if (existing.length > 0) {
+      const row = existing[0];
+      // Never overwrite a real paid subscription with a promo marker.
+      const isPaid = row.tier !== 'trial' && row.tier !== 'promo' && row.expiresAt > new Date();
+      if (isPaid) {
+        return { ok: true, code: promo.code, message: "You already have an active subscription, so you're all set." };
+      }
+      if (row.tier === 'promo') {
+        return { ok: true, code: promo.code, message: "Promo code applied — free scans unlocked." };
+      }
+    }
+
+    const farFuture = new Date();
+    farFuture.setFullYear(farFuture.getFullYear() + 10);
+    const values = {
+      tier: 'promo',
+      stripeCustomerId: null,
+      stripeSubscriptionId: `promo_${promo.code}`,
+      expiresAt: farFuture,
+    };
+    if (existing.length > 0) {
+      await db.update(subscriptions).set(values).where(eq(subscriptions.id, userId));
+    } else {
+      await db.insert(subscriptions).values({ id: userId, ...values });
+    }
+    return { ok: true, code: promo.code, message: "Promo code applied — free scans unlocked." };
   }
 }
 
