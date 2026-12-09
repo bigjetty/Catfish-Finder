@@ -78,11 +78,38 @@ export default function Scan() {
     return localStorage.getItem('catfish_admin') === 'true';
   });
 
+  // One free trial scan ("Try it on us"). The browser flag mirrors the
+  // server-side record so the gate works instantly; the server is the
+  // source of truth and enforces the one-scan limit.
+  const FREE_TRIAL_KEY = 'cf_free_scan_used';
+  const [freeTrialUsed, setFreeTrialUsed] = useState(() => {
+    return localStorage.getItem(FREE_TRIAL_KEY) === 'true';
+  });
+
   // Check subscription status from server
   const { data: subscriptionStatus, isLoading: subscriptionLoading } = useQuery<ServerSubscriptionStatus>({
     queryKey: ['/api/subscription/status'],
     enabled: !isAdmin,
   });
+
+  // Check whether this visitor has already used their one free trial scan
+  const { data: trialStatus } = useQuery<{ trialUsed: boolean }>({
+    queryKey: ['/api/trial/status'],
+    enabled: !isAdmin,
+  });
+
+  // Server is the source of truth for trial usage: if it says the trial was
+  // used, mirror that into the browser flag.
+  useEffect(() => {
+    if (trialStatus?.trialUsed && !freeTrialUsed) {
+      setFreeTrialUsed(true);
+      localStorage.setItem(FREE_TRIAL_KEY, 'true');
+    }
+  }, [trialStatus, freeTrialUsed, FREE_TRIAL_KEY]);
+
+  const hasSubscription = !!subscriptionStatus?.hasSubscription;
+  const trialUsed = trialStatus ? trialStatus.trialUsed : freeTrialUsed;
+  const isTrialMode = !isAdmin && !hasSubscription && !trialUsed;
 
   useEffect(() => {
     localStorage.setItem('catfish_admin', isAdmin ? 'true' : 'false');
@@ -91,10 +118,13 @@ export default function Scan() {
   useEffect(() => {
     if (isAdmin) return;
     if (subscriptionLoading) return;
-    if (subscriptionStatus && !subscriptionStatus.hasSubscription) {
-      setLocation('/#pricing');
-    }
-  }, [isAdmin, subscriptionLoading, subscriptionStatus, setLocation]);
+    if (!subscriptionStatus) return;
+    // Subscribed users always have access. Visitors without a subscription
+    // get one free trial scan; once it is used they go to pricing.
+    if (subscriptionStatus.hasSubscription) return;
+    if (!trialUsed) return;
+    setLocation('/#pricing');
+  }, [isAdmin, subscriptionLoading, subscriptionStatus, trialUsed, setLocation]);
   
   const urlParams = new URLSearchParams(searchString);
   const tierFromUrl = urlParams.get('tier') as SubscriptionTier | null;
@@ -138,7 +168,7 @@ export default function Scan() {
   });
 
   const scanMutation = useMutation({
-    mutationFn: async (data: InsertScanRequest): Promise<ProfileScan & { usage?: UsageInfo }> => {
+    mutationFn: async (data: InsertScanRequest): Promise<ProfileScan & { usage?: UsageInfo; trial?: boolean }> => {
       const response = await apiRequest("POST", "/api/scan", data);
       if (!response.ok) {
         const errorData = await response.json();
@@ -148,11 +178,15 @@ export default function Scan() {
     },
     onSuccess: (data) => {
       queryClient.invalidateQueries({ queryKey: ['/api/usage', selectedTier] });
+      if (data.trial) {
+        setFreeTrialUsed(true);
+        localStorage.setItem(FREE_TRIAL_KEY, 'true');
+      }
       toast({
         title: "Scan Complete",
         description: "Profile verification results are ready.",
       });
-      setLocation(`/results/${data.id}`);
+      setLocation(data.trial ? `/results/${data.id}?trial=1` : `/results/${data.id}`);
     },
     onError: (error: Error) => {
       toast({
@@ -164,7 +198,7 @@ export default function Scan() {
   });
 
   const onSubmit = (data: InsertScanRequest) => {
-    if (!isAdmin && usageInfo && !usageInfo.canScan) {
+    if (!isAdmin && !isTrialMode && usageInfo && !usageInfo.canScan) {
       toast({
         title: "Limit Reached",
         description: "You've used all your scans. Upgrade your plan for more.",
@@ -183,7 +217,7 @@ export default function Scan() {
     );
   }
 
-  if (!isAdmin && subscriptionStatus && !subscriptionStatus.hasSubscription) {
+  if (!isAdmin && subscriptionStatus && !subscriptionStatus.hasSubscription && trialUsed) {
     return (
       <div className="min-h-screen bg-background flex items-center justify-center">
         <div className="text-center">
@@ -286,6 +320,19 @@ export default function Scan() {
                   </div>
                 )}
 
+                {isTrialMode && (
+                  <div className="bg-primary/10 border border-primary/20 rounded-md p-4 flex items-start gap-3" data-testid="banner-free-trial">
+                    <Zap className="h-5 w-5 text-primary shrink-0 mt-0.5" />
+                    <div className="text-sm">
+                      <p className="font-medium mb-1">Try it on us — your first verification is free</p>
+                      <p className="text-muted-foreground">
+                        Run one full scan and see the complete results, including the score breakdown.
+                        After this free scan, pick a plan to keep verifying profiles.
+                      </p>
+                    </div>
+                  </div>
+                )}
+
                 <FormField
                   control={form.control}
                   name="tier"
@@ -370,13 +417,13 @@ export default function Scan() {
                 />
 
                 {/* Usage indicator */}
-                {!isAdmin && usageLoading && (
+                {!isAdmin && !isTrialMode && usageLoading && (
                   <div className="rounded-md p-4 flex items-center gap-3 bg-muted/50 border border-border">
                     <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
                     <span className="text-sm text-muted-foreground">Checking scan limits...</span>
                   </div>
                 )}
-                {!isAdmin && !usageLoading && usageInfo && (
+                {!isAdmin && !isTrialMode && !usageLoading && usageInfo && (
                   <div className={`rounded-md p-4 flex items-start gap-3 ${
                     usageInfo.canScan 
                       ? 'bg-primary/10 border border-primary/20' 
@@ -429,7 +476,7 @@ export default function Scan() {
                 <Button 
                   type="submit" 
                   className="w-full"
-                  disabled={scanMutation.isPending || usageLoading || (!isAdmin && usageInfo && !usageInfo.canScan)}
+                  disabled={scanMutation.isPending || (!isTrialMode && usageLoading) || (!isAdmin && !isTrialMode && usageInfo && !usageInfo.canScan)}
                   data-testid="button-submit-scan"
                 >
                   {scanMutation.isPending ? (
@@ -437,15 +484,20 @@ export default function Scan() {
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                       Analyzing Profile...
                     </>
-                  ) : usageLoading && !isAdmin ? (
+                  ) : usageLoading && !isAdmin && !isTrialMode ? (
                     <>
                       <Loader2 className="h-4 w-4 mr-2 animate-spin" />
                       Checking Limits...
                     </>
-                  ) : !isAdmin && usageInfo && !usageInfo.canScan ? (
+                  ) : !isAdmin && !isTrialMode && usageInfo && !usageInfo.canScan ? (
                     <>
                       <AlertCircle className="h-4 w-4 mr-2" />
                       Limit Reached - Upgrade to Continue
+                    </>
+                  ) : isTrialMode ? (
+                    <>
+                      <Search className="h-4 w-4 mr-2" />
+                      Try It Free
                     </>
                   ) : (
                     <>

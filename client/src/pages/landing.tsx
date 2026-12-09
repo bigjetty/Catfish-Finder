@@ -113,7 +113,7 @@ export default function Landing() {
           </nav>
           <div className="flex items-center gap-2">
             <ThemeToggle />
-            <a href="#pricing">
+            <a href="/scan">
               <Button data-testid="button-get-started">Get Started</Button>
             </a>
           </div>
@@ -141,7 +141,7 @@ export default function Landing() {
               scammers, and suspicious accounts before they can cause harm.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
-              <a href="#pricing">
+              <a href="/scan">
                 <Button size="lg" className="w-full sm:w-auto" data-testid="button-start-verification">
                   Start Verification
                   <ChevronRight className="h-4 w-4 ml-1" />
@@ -429,7 +429,7 @@ export default function Landing() {
             Don't take risks with unverified profiles. Get peace of mind with our comprehensive 
             verification analysis.
           </p>
-          <a href="#pricing">
+          <a href="/scan">
             <Button 
               size="lg" 
               variant="secondary"

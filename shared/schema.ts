@@ -127,6 +127,13 @@ export interface DataPoint {
   weight: number;
 }
 
+// One line of the score breakdown: how many points a signal cost
+export interface ScoreDeduction {
+  label: string;
+  points: number; // negative number, e.g. -20
+  detail: string;
+}
+
 // Profile scan result
 export interface ProfileScan {
   id: string;
@@ -135,6 +142,7 @@ export interface ProfileScan {
   tier: SubscriptionTier;
   username: string;
   verificationScore: number;
+  scoreBreakdown?: ScoreDeduction[];
   riskLevel: RiskLevel;
   dataPoints: DataPoint[];
   scannedAt: Date;

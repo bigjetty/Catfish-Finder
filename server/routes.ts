@@ -49,10 +49,22 @@ export async function registerRoutes(
       // Check for active subscription and get the tier they PAID for (not client-provided)
       const subscription = await storage.getSubscription(userId);
       if (!subscription || !subscription.isActive) {
-        return res.status(403).json({ 
-          message: "Subscription required. Please subscribe to scan profiles.",
-          requiresSubscription: true,
-        });
+        // No active subscription: allow ONE free trial scan ("Try it on us").
+        const trialUsed = await storage.isTrialUsed(userId);
+        if (trialUsed) {
+          return res.status(403).json({
+            message: "You've used your free trial scan. Please choose a plan to keep verifying profiles.",
+            requiresSubscription: true,
+            trialUsed: true,
+          });
+        }
+        // Trial scans use the tier picked on the form and show the full
+        // analysis, including red/green flags and the score breakdown.
+        const trialTier = validatedData.tier || 'basic';
+        const scan = await storage.createScan({ ...validatedData, tier: trialTier }, userId, { isTrial: true });
+        await storage.markTrialUsed(userId);
+        res.status(201).json({ ...scan, trial: true });
+        return;
       }
       
       // Use the tier from their subscription, NOT from the request (prevents tier escalation)
@@ -128,6 +140,17 @@ export async function registerRoutes(
       });
     } catch (error) {
       res.status(500).json({ message: "Failed to check subscription" });
+    }
+  });
+
+  // Check whether this visitor has already used their one free trial scan
+  app.get("/api/trial/status", async (req, res) => {
+    try {
+      const userId = getUserId(req);
+      const trialUsed = await storage.isTrialUsed(userId);
+      res.json({ trialUsed });
+    } catch (error) {
+      res.status(500).json({ message: "Failed to check trial status" });
     }
   });
 

@@ -1,4 +1,4 @@
-import { type ProfileScan, type InsertScanRequest, type Platform, type DataPoint, type RiskLevel, type SubscriptionTier, tierConfig, usageLimits, usageRecords, subscriptions } from "@shared/schema";
+import { type ProfileScan, type InsertScanRequest, type Platform, type DataPoint, type ScoreDeduction, type RiskLevel, type SubscriptionTier, tierConfig, usageLimits, usageRecords, subscriptions } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
@@ -23,7 +23,7 @@ export interface SubscriptionInfo {
 }
 
 export interface IStorage {
-  createScan(request: InsertScanRequest, userId: string): Promise<ProfileScan>;
+  createScan(request: InsertScanRequest, userId: string, options?: { isTrial?: boolean }): Promise<ProfileScan>;
   getScan(id: string): Promise<ProfileScan | undefined>;
   getAllScans(): Promise<ProfileScan[]>;
   getUsage(userId: string, tier: SubscriptionTier): Promise<UsageInfo>;
@@ -31,6 +31,8 @@ export interface IStorage {
   saveSubscription(userId: string, tier: string, stripeCustomerId: string | null, stripeSubscriptionId: string | null): Promise<void>;
   getSubscription(userId: string): Promise<SubscriptionInfo | null>;
   hasActiveSubscription(userId: string): Promise<boolean>;
+  isTrialUsed(userId: string): Promise<boolean>;
+  markTrialUsed(userId: string): Promise<void>;
 }
 
 function extractUsername(url: string, platform: Platform): string {
@@ -51,7 +53,7 @@ function createSeededRandom(seed: number) {
   };
 }
 
-function generateMockAnalysis(url: string, platform: Platform, tier: SubscriptionTier): Omit<ProfileScan, 'id' | 'profileUrl' | 'platform' | 'scannedAt' | 'tier'> {
+function generateMockAnalysis(url: string, platform: Platform, tier: SubscriptionTier, isTrial = false): Omit<ProfileScan, 'id' | 'profileUrl' | 'platform' | 'scannedAt' | 'tier'> {
   const username = extractUsername(url, platform);
   const tierData = tierConfig[tier];
   const includedDataPoints = tierData.dataPointsIncluded;
@@ -84,6 +86,15 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
   if (suspiciousRatio) score -= 25;
   if (!faceDetected) score -= 5;
   score = Math.max(0, Math.min(100, score));
+
+  // Full scoring breakdown: every profile starts at 100 and points are
+  // deducted for each red flag, so users can see exactly how the score was
+  // calculated and why points were lost.
+  const scoreBreakdown: ScoreDeduction[] = [];
+  if (isNewAccount) scoreBreakdown.push({ label: 'Account created recently', points: -20, detail: `Account is only ${accountAgeMonths} months old` });
+  if (lowPosts) scoreBreakdown.push({ label: 'Very few posts', points: -15, detail: `Only ${postCount} posts - limited activity` });
+  if (suspiciousRatio) scoreBreakdown.push({ label: 'Suspicious follower ratio', points: -25, detail: 'Unusual follower to following ratio' });
+  if (!faceDetected) scoreBreakdown.push({ label: 'No face detected in profile photo', points: -5, detail: 'No clear face visible in the profile photo' });
   
   let riskLevel: RiskLevel = 'low';
   if (score < 50) riskLevel = 'high';
@@ -155,7 +166,7 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
   const redFlags: string[] = [];
   const greenFlags: string[] = [];
   
-  if (tier !== 'basic') {
+  if (tier !== 'basic' || isTrial) {
     if (isNewAccount) redFlags.push('Account was created recently');
     if (lowPosts) redFlags.push('Very few posts for the account age');
     if (suspiciousRatio) redFlags.push('Suspicious follower to following ratio');
@@ -174,6 +185,7 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
   return {
     username,
     verificationScore: score,
+    scoreBreakdown,
     riskLevel,
     dataPoints,
     imageAnalysis: includeImageAnalysis ? {
@@ -315,10 +327,10 @@ export class MemStorage implements IStorage {
     return { allowed: true, usage: updatedUsage };
   }
 
-  async createScan(request: InsertScanRequest, userId: string): Promise<ProfileScan> {
+  async createScan(request: InsertScanRequest, userId: string, options?: { isTrial?: boolean }): Promise<ProfileScan> {
     const id = randomUUID();
     const tier = request.tier || 'basic';
-    const analysis = generateMockAnalysis(request.profileUrl, request.platform, tier);
+    const analysis = generateMockAnalysis(request.profileUrl, request.platform, tier, options?.isTrial ?? false);
     
     const scan: ProfileScan = {
       id,
@@ -389,6 +401,40 @@ export class MemStorage implements IStorage {
   async hasActiveSubscription(userId: string): Promise<boolean> {
     const sub = await this.getSubscription(userId);
     return sub !== null && sub.isActive;
+  }
+
+  // One free trial scan ("Try it on us") is tracked with a marker row in the
+  // subscriptions table. The marker expires in the past, so it never counts
+  // as an active subscription; it only records that the free trial was used.
+  // If the visitor later subscribes, saveSubscription upserts this same row
+  // into a real paid subscription.
+  async isTrialUsed(userId: string): Promise<boolean> {
+    const result = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
+    return result.length > 0 && result[0].tier === 'trial';
+  }
+
+  async markTrialUsed(userId: string): Promise<void> {
+    const expiredAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
+    const existing = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
+
+    if (existing.length > 0) {
+      await db.update(subscriptions)
+        .set({
+          tier: 'trial',
+          stripeCustomerId: null,
+          stripeSubscriptionId: 'free_trial',
+          expiresAt: expiredAt,
+        })
+        .where(eq(subscriptions.id, userId));
+    } else {
+      await db.insert(subscriptions).values({
+        id: userId,
+        tier: 'trial',
+        stripeCustomerId: null,
+        stripeSubscriptionId: 'free_trial',
+        expiresAt: expiredAt,
+      });
+    }
   }
 }
 

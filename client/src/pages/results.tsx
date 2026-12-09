@@ -1,4 +1,4 @@
-import { Link, useParams } from "wouter";
+import { Link, useParams, useSearch } from "wouter";
 import { useQuery } from "@tanstack/react-query";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
@@ -84,6 +84,8 @@ function ResultsSkeleton() {
 
 export default function Results() {
   const { id } = useParams<{ id: string }>();
+  const searchString = useSearch();
+  const isTrialResult = new URLSearchParams(searchString).get('trial') === '1';
 
   const { data: scan, isLoading, error } = useQuery<ProfileScan>({
     queryKey: ["/api/scan", id],
@@ -223,9 +225,51 @@ export default function Results() {
           </CardContent>
         </Card>
 
+        {/* How Your Score Was Calculated */}
+        {scan.scoreBreakdown && (
+          <Card className="mb-6" data-testid="card-score-breakdown">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-lg">How Your Score Was Calculated</CardTitle>
+              <CardDescription>
+                Every profile starts at 100 points. Points are deducted for each red flag we find — here is exactly where points were lost.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="space-y-2">
+                <div className="flex justify-between items-center p-3 rounded-md bg-muted/50">
+                  <span className="font-medium">Starting score</span>
+                  <span className="font-bold">100</span>
+                </div>
+                {scan.scoreBreakdown.length === 0 && (
+                  <div className="flex justify-between items-center p-3 rounded-md bg-green-500/10 border border-green-500/20">
+                    <span className="font-medium">No deductions — no red flags found</span>
+                    <span className="font-bold text-green-500">0 points lost</span>
+                  </div>
+                )}
+                {scan.scoreBreakdown.map((deduction, index) => (
+                  <div
+                    key={index}
+                    className="flex justify-between items-center gap-3 p-3 rounded-md bg-red-500/10 border border-red-500/20"
+                    data-testid={`row-deduction-${index}`}
+                  >
+                    <div>
+                      <div className="font-medium">{deduction.label}</div>
+                      <div className="text-sm text-muted-foreground">{deduction.detail}</div>
+                    </div>
+                    <span className="font-bold text-red-500 shrink-0">{deduction.points} points</span>
+                  </div>
+                ))}
+                <div className="flex justify-between items-center p-3 rounded-md bg-primary/10 border border-primary/20">
+                  <span className="font-medium">Final verification score</span>
+                  <span className="font-bold">{scan.verificationScore} / 100</span>
+                </div>
+              </div>
+            </CardContent>
+          </Card>
+        )}
+
         <div className="grid md:grid-cols-2 gap-6 mb-6">
-          {/* Account Metrics */}
-          <Card data-testid="card-account-metrics">
+          {/* Account Metrics */}          <Card data-testid="card-account-metrics">
             <CardHeader className="pb-4">
               <CardTitle className="text-lg flex items-center gap-2">
                 <Activity className="h-5 w-5 text-primary" />
@@ -416,6 +460,37 @@ export default function Results() {
             Save Report
           </Button>
         </div>
+
+        {/* Free trial used — pick a plan to keep going */}
+        {isTrialResult && (
+          <Card className="mt-6 border-primary/40 bg-primary/5" data-testid="card-trial-upgrade">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-lg">That was your free trial — try it on us</CardTitle>
+              <CardDescription>
+                You have used your one free verification. Pick a plan to keep verifying profiles.
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+                <Link href="/#pricing">
+                  <Button variant="outline" className="w-full" data-testid="button-trial-plan-basic">
+                    Basic — $2.99/month
+                  </Button>
+                </Link>
+                <Link href="/#pricing">
+                  <Button variant="outline" className="w-full" data-testid="button-trial-plan-standard">
+                    Standard — $9.99/month
+                  </Button>
+                </Link>
+                <Link href="/#pricing">
+                  <Button variant="outline" className="w-full" data-testid="button-trial-plan-premium">
+                    Premium — $19.99/month
+                  </Button>
+                </Link>
+              </div>
+            </CardContent>
+          </Card>
+        )}
       </main>
     </div>
   );
