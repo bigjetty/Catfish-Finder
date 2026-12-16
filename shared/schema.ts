@@ -67,9 +67,9 @@ export const tierConfig: Record<SubscriptionTier, {
     dataPointsIncluded: ["Profile Photo", "Account Age", "Follower Ratio"],
   },
   standard: {
-    name: "Standard",
-    price: 9.99,
-    priceLabel: "$9.99/month",
+    name: "Pro",
+    price: 4.99,
+    priceLabel: "$4.99/month",
     description: "Comprehensive analysis for regular users",
     features: [
       "Everything in Basic",
@@ -83,11 +83,11 @@ export const tierConfig: Record<SubscriptionTier, {
   },
   premium: {
     name: "Premium",
-    price: 19.99,
-    priceLabel: "$19.99/month",
+    price: 7.99,
+    priceLabel: "$7.99/month",
     description: "Full protection for power users",
     features: [
-      "Everything in Standard",
+      "Everything in Pro",
       "Deep image analysis",
       "Stock photo detection",
       "Face detection",

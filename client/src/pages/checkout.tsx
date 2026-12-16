@@ -22,11 +22,15 @@ export default function Checkout() {
   const handlePayWithPayPal = () => {
     if (!selectedTier) return;
     const tier = tierConfig[selectedTier];
+    // Recurring monthly subscription via PayPal Payments Standard.
     const params = new URLSearchParams({
-      cmd: "_xclick",
+      cmd: "_xclick-subscriptions",
       business: paypalBusinessEmail,
       item_name: `Catfish-Finder ${tier.name} Plan`,
-      amount: tier.price.toFixed(2),
+      a3: tier.price.toFixed(2),
+      p3: "1",
+      t3: "M",
+      src: "1",
       currency_code: "USD",
     });
     window.open(`https://www.paypal.com/cgi-bin/webscr?${params.toString()}`, "_blank", "noopener,noreferrer");
