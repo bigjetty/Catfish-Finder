@@ -16,13 +16,20 @@ export default function Checkout() {
     initialTier && tierConfig[initialTier] ? initialTier : null
   );
   
-  const paypalMeUsername = "AdddamsFam";
+  // Payments go to the Catfish-Finder business PayPal account.
+  const paypalBusinessEmail = "bigjetty6@gmail.com";
 
   const handlePayWithPayPal = () => {
     if (!selectedTier) return;
     const tier = tierConfig[selectedTier];
-    const paypalMeUrl = `https://paypal.me/${paypalMeUsername}/${tier.price.toFixed(2)}USD`;
-    window.open(paypalMeUrl, "_blank", "noopener,noreferrer");
+    const params = new URLSearchParams({
+      cmd: "_xclick",
+      business: paypalBusinessEmail,
+      item_name: `Catfish-Finder ${tier.name} Plan`,
+      amount: tier.price.toFixed(2),
+      currency_code: "USD",
+    });
+    window.open(`https://www.paypal.com/cgi-bin/webscr?${params.toString()}`, "_blank", "noopener,noreferrer");
   };
 
   return (
