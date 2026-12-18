@@ -82,12 +82,19 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
   const reverseImageMatches = random(15);
   const possibleStockPhoto = reverseImageMatches > 8;
   const faceDetected = random(100) > 20;
+  const possibleAiPhoto = random(100) > 85;
+  const limitedDataPlatform = ['signal','zangi','whatsapp','telegram'].includes(platform);
   
   let score = 100;
   if (isNewAccount) score -= 20;
   if (lowPosts) score -= 15;
   if (suspiciousRatio) score -= 25;
   if (!faceDetected) score -= 5;
+  if (possibleStockPhoto) score -= 20;
+  if (possibleAiPhoto) score -= 20;
+  if (reverseImageMatches > 8) score -= 15;
+  else if (reverseImageMatches > 3) score -= 5;
+  if (limitedDataPlatform) score -= 15;
   score = Math.max(0, Math.min(100, score));
 
   // Full scoring breakdown: every profile starts at 100 and points are
@@ -98,6 +105,11 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
   if (lowPosts) scoreBreakdown.push({ label: 'Very few posts', points: -15, detail: `Only ${postCount} posts - limited activity` });
   if (suspiciousRatio) scoreBreakdown.push({ label: 'Suspicious follower ratio', points: -25, detail: 'Unusual follower to following ratio' });
   if (!faceDetected) scoreBreakdown.push({ label: 'No face detected in profile photo', points: -5, detail: 'No clear face visible in the profile photo' });
+  if (possibleStockPhoto) scoreBreakdown.push({ label: 'Possible stock photo', points: -20, detail: 'Profile photo may be a stock or reused image' });
+  if (possibleAiPhoto) scoreBreakdown.push({ label: 'Possible AI-generated photo', points: -20, detail: 'Profile photo shows signs of AI generation' });
+  if (reverseImageMatches > 8) scoreBreakdown.push({ label: 'Photo found in many places', points: -15, detail: `Reverse image search found ${reverseImageMatches} matches` });
+  else if (reverseImageMatches > 3) scoreBreakdown.push({ label: 'Photo found on multiple platforms', points: -5, detail: `Reverse image search found ${reverseImageMatches} matches` });
+  if (limitedDataPlatform) scoreBreakdown.push({ label: 'Limited public data', points: -15, detail: 'This platform shares little public profile data, so the score is capped' });
   
   let riskLevel: RiskLevel = 'low';
   if (score < 50) riskLevel = 'high';
@@ -174,6 +186,9 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
     if (lowPosts) redFlags.push('Very few posts for the account age');
     if (suspiciousRatio) redFlags.push('Suspicious follower to following ratio');
     if (engagementRate < 1) redFlags.push('Engagement rate is unusually low');
+    if (possibleStockPhoto) redFlags.push('Profile photo may be a stock or reused image');
+    if (possibleAiPhoto) redFlags.push('Profile photo may be AI-generated');
+    if (reverseImageMatches > 8) redFlags.push('Profile photo found in many places online');
     
     if (!isNewAccount) greenFlags.push('Account has been active for a significant time');
     if (!lowPosts) greenFlags.push('Regular posting activity detected');
@@ -194,6 +209,7 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
     imageAnalysis: includeImageAnalysis ? {
       reverseImageMatches,
       possibleStockPhoto,
+      possibleAiPhoto,
       faceDetected,
     } : null,
     accountMetrics: {
@@ -494,3 +510,4 @@ export class MemStorage implements IStorage {
 }
 
 export const storage = new MemStorage();
+

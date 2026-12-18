@@ -151,6 +151,7 @@ export interface ProfileScan {
   imageAnalysis: {
     reverseImageMatches: number;
     possibleStockPhoto: boolean;
+    possibleAiPhoto?: boolean;
     faceDetected: boolean;
   } | null;
   accountMetrics: {
