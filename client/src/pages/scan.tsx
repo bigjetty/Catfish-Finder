@@ -72,6 +72,88 @@ interface ServerSubscriptionStatus {
   expiresAt?: number;
 }
 
+interface SweepHit {
+  platform: string;
+  username: string;
+  url: string;
+  status: "found" | "not_found" | "unknown";
+}
+
+function UsernameSweep() {
+  const [sweepName, setSweepName] = useState("");
+  const sweepMutation = useMutation({
+    mutationFn: async (username: string) => {
+      const res = await apiRequest("POST", "/api/username-sweep", { username });
+      return res.json() as Promise<{ summary: string; results: SweepHit[]; foundCount: number }>;
+    },
+  });
+  const found = sweepMutation.data?.results.filter((r) => r.status === "found") ?? [];
+  const unknown = sweepMutation.data?.results.filter((r) => r.status === "unknown") ?? [];
+  return (
+    <Card className="mt-6" data-testid="card-username-sweep">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2">
+          <Search className="h-5 w-5" />
+          Cross-Platform Username Check
+        </CardTitle>
+        <CardDescription>
+          One username, checked across Instagram, TikTok, X, Threads, Facebook,
+          YouTube, Reddit, Telegram and more — plus close spelling variations
+          impersonators squat. No more looking each platform up by hand.
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <div className="flex gap-2">
+          <Input
+            placeholder="Enter username (e.g. johndoe)"
+            value={sweepName}
+            onChange={(e) => setSweepName(e.target.value)}
+            data-testid="input-sweep-username"
+          />
+          <Button
+            type="button"
+            disabled={sweepMutation.isPending || sweepName.trim().length < 2}
+            onClick={() => sweepMutation.mutate(sweepName.trim())}
+            data-testid="button-sweep"
+          >
+            {sweepMutation.isPending ? <Loader2 className="h-4 w-4 animate-spin" /> : "Check"}
+          </Button>
+        </div>
+        {sweepMutation.isError && (
+          <p className="text-sm text-destructive mt-3">Sweep failed. Please try again.</p>
+        )}
+        {sweepMutation.data && (
+          <div className="mt-4 space-y-3">
+            <p className="text-sm">{sweepMutation.data.summary}</p>
+            {found.length > 0 && (
+              <ul className="space-y-1 text-sm">
+                {found.map((r) => (
+                  <li key={`${r.platform}-${r.username}`} className="flex items-center gap-2">
+                    <CheckCircle className="h-3 w-3 text-green-500 shrink-0" />
+                    <a href={r.url} target="_blank" rel="noreferrer" className="underline">
+                      {r.platform}: @{r.username}
+                    </a>
+                  </li>
+                ))}
+              </ul>
+            )}
+            {unknown.length > 0 && (
+              <p className="text-xs text-muted-foreground">
+                Could not check (platform blocked the lookup): {[...new Set(unknown.map((r) => r.platform))].join(", ")}.
+                Open those by hand if they matter.
+              </p>
+            )}
+            <p className="text-xs text-muted-foreground">
+              Found means the username exists there — always compare the face.
+              Same name with a different face is the impersonator tell.
+            </p>
+          </div>
+        )}
+      </CardContent>
+    </Card>
+  );
+}
+
 export default function Scan() {
   const [, setLocation] = useLocation();
   const searchString = useSearch();
@@ -580,6 +662,7 @@ export default function Scan() {
             )}
           </CardContent>
         </Card>
+        <UsernameSweep />
       </main>
     </div>
   );

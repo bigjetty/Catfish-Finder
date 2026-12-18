@@ -1,0 +1,114 @@
+// Cross-platform username sweep: checks whether the same username (and
+// close spelling variations impersonators squat) exists on public
+// platforms. Real HTTP checks, no API keys. A platform that blocks or
+// rate-limits the check is reported as "unknown", never guessed.
+
+export interface SweepHit {
+  platform: string;
+  username: string;
+  url: string;
+  status: "found" | "not_found" | "unknown";
+}
+
+interface PlatformCheck {
+  platform: string;
+  url: (u: string) => string;
+  // Some sites return 200 for missing users; these need a body check.
+  missingText?: string;
+}
+
+const PLATFORMS: PlatformCheck[] = [
+  { platform: "Instagram", url: (u) => `https://www.instagram.com/${u}/` },
+  { platform: "TikTok", url: (u) => `https://www.tiktok.com/@${u}` },
+  { platform: "X (Twitter)", url: (u) => `https://x.com/${u}` },
+  { platform: "Threads", url: (u) => `https://www.threads.net/@${u}` },
+  { platform: "Facebook", url: (u) => `https://www.facebook.com/${u}` },
+  { platform: "YouTube", url: (u) => `https://www.youtube.com/@${u}` },
+  { platform: "Reddit", url: (u) => `https://www.reddit.com/user/${u}` },
+  { platform: "Telegram", url: (u) => `https://t.me/${u}`, missingText: "tgme_page_title" },
+  { platform: "Snapchat", url: (u) => `https://www.snapchat.com/add/${u}` },
+  { platform: "Pinterest", url: (u) => `https://www.pinterest.com/${u}/` },
+  { platform: "Twitch", url: (u) => `https://www.twitch.tv/${u}` },
+  { platform: "GitHub", url: (u) => `https://github.com/${u}` },
+];
+
+export function usernameVariations(username: string): string[] {
+  const base = username.replace(/^@/, "").trim().toLowerCase();
+  const variants = new Set<string>([base]);
+  if (base.includes("_")) variants.add(base.replace(/_/g, "."));
+  if (base.includes(".")) variants.add(base.replace(/\./g, "_"));
+  variants.add(base.replace(/[._]/g, ""));
+  variants.add(`${base}1`);
+  variants.add(`${base}_`);
+  return [...variants].filter((v) => /^[a-z0-9._]{2,30}$/.test(v)).slice(0, 5);
+}
+
+async function checkOne(check: PlatformCheck, username: string): Promise<SweepHit> {
+  const url = check.url(username);
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6000);
+    const res = await fetch(url, {
+      method: "GET",
+      redirect: "follow",
+      signal: controller.signal,
+      headers: {
+        "user-agent":
+          "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36",
+        accept: "text/html",
+      },
+    });
+    clearTimeout(timer);
+    if (res.status === 404 || res.status === 410) {
+      return { platform: check.platform, username, url, status: "not_found" };
+    }
+    if (res.status === 200) {
+      if (check.missingText) {
+        const body = await res.text();
+        // Telegram serves a generic page; a real channel/user page carries
+        // the tgme_page_title block with the name in it.
+        const found = body.includes(check.missingText) && body.toLowerCase().includes(username);
+        return { platform: check.platform, username, url, status: found ? "found" : "not_found" };
+      }
+      return { platform: check.platform, username, url, status: "found" };
+    }
+    // 401/403/429 etc: platform blocked the check. Say so honestly.
+    return { platform: check.platform, username, url, status: "unknown" };
+  } catch {
+    return { platform: check.platform, username, url, status: "unknown" };
+  }
+}
+
+export async function sweepUsername(username: string): Promise<{
+  username: string;
+  variations: string[];
+  results: SweepHit[];
+  foundCount: number;
+  summary: string;
+}> {
+  const variations = usernameVariations(username);
+  const base = variations[0];
+  // Exact username on every platform, plus variations on the big four
+  // where impersonators most often squat close spellings.
+  const jobs: Promise<SweepHit>[] = PLATFORMS.map((p) => checkOne(p, base));
+  const bigFour = PLATFORMS.slice(0, 4);
+  for (const variant of variations.slice(1)) {
+    for (const p of bigFour) jobs.push(checkOne(p, variant));
+  }
+  const results = await Promise.all(jobs);
+  const found = results.filter((r) => r.status === "found");
+  const exactFound = found.filter((r) => r.username === base);
+  const variantFound = found.filter((r) => r.username !== base);
+  let summary: string;
+  if (exactFound.length === 0) {
+    summary = `Username "${base}" was not found on any checked platform. A name that only exists on the platform they gave you is a red flag.`;
+  } else if (exactFound.length <= 2) {
+    summary = `Username "${base}" found on ${exactFound.length} platform(s): ${exactFound.map((r) => r.platform).join(", ")}. Thin presence — check the photos match.`;
+  } else {
+    summary = `Username "${base}" found on ${exactFound.length} platforms: ${exactFound.map((r) => r.platform).join(", ")}. Consistent presence — still verify the same face is on each.`;
+  }
+  if (variantFound.length > 0) {
+    summary += ` Close variations also exist (${variantFound.map((r) => `${r.username} on ${r.platform}`).join(", ")}) — possible impersonator squats, compare faces.`;
+  }
+  return { username: base, variations, results, foundCount: found.length, summary };
+}

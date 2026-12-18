@@ -97,7 +97,7 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
   if (suspiciousRatio) score -= 25;
   if (!faceDetected) score -= 5;
   if (possibleStockPhoto) score -= 20;
-  if (possibleAiPhoto) score -= 20;
+  if (possibleAiPhoto) score -= 5; // vanity tax, not a catfish verdict (Jesse, Dec 18)
   if (reverseImageMatches > 8) score -= 15;
   else if (reverseImageMatches > 3) score -= 5;
   if (limitedDataPlatform) score -= 15;
@@ -119,7 +119,7 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
   if (suspiciousRatio) scoreBreakdown.push({ label: 'Suspicious follower ratio', points: -25, detail: 'Unusual follower to following ratio' });
   if (!faceDetected) scoreBreakdown.push({ label: 'No face detected in profile photo', points: -5, detail: 'No clear face visible in the profile photo' });
   if (possibleStockPhoto) scoreBreakdown.push({ label: 'Possible stock photo', points: -20, detail: 'Profile photo may be a stock or reused image' });
-  if (possibleAiPhoto) scoreBreakdown.push({ label: 'Possible AI-generated photo', points: -20, detail: 'Profile photo shows signs of AI generation' });
+  if (possibleAiPhoto) scoreBreakdown.push({ label: 'Possible AI-generated photo', points: -5, detail: 'Photo may be AI-enhanced. Many real people use smoothed AI photos to look better, so this is only a small deduction unless other red flags stack up' });
   if (reverseImageMatches > 8) scoreBreakdown.push({ label: 'Photo found in many places', points: -15, detail: `Reverse image search found ${reverseImageMatches} matches` });
   else if (reverseImageMatches > 3) scoreBreakdown.push({ label: 'Photo found on multiple platforms', points: -5, detail: `Reverse image search found ${reverseImageMatches} matches` });
   if (limitedDataPlatform) scoreBreakdown.push({ label: 'Limited public data', points: -15, detail: 'This platform shares little public profile data, so the score is capped' });

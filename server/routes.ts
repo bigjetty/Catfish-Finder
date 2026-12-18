@@ -198,6 +198,23 @@ export async function registerRoutes(
     }
   });
 
+  // Cross-platform username sweep: same username (+ close variations)
+  // checked across public platforms so users don't look each one up
+  // by hand. Real HTTP checks; blocked platforms report "unknown".
+  app.post("/api/username-sweep", async (req, res) => {
+    try {
+      const username = String(req.body?.username || "").replace(/^@/, "").trim();
+      if (!/^[A-Za-z0-9._]{2,30}$/.test(username)) {
+        return res.status(400).json({ message: "Enter a valid username (letters, numbers, dots, underscores)." });
+      }
+      const { sweepUsername } = await import("./username-sweep");
+      const result = await sweepUsername(username);
+      res.json(result);
+    } catch (error) {
+      res.status(500).json({ message: "Username sweep failed. Please try again." });
+    }
+  });
+
   // PayPal routes
   app.get("/paypal/setup", async (req, res) => {
     try {
