@@ -64,7 +64,7 @@ export const tierConfig: Record<SubscriptionTier, {
       "Basic follower ratio",
       "3 scans per day",
     ],
-    dataPointsIncluded: ["Profile Photo", "Account Age", "Follower Ratio"],
+    dataPointsIncluded: ["Profile Photo", "Photo Authenticity", "Account Age", "Follower Ratio", "Username Pattern"],
   },
   standard: {
     name: "Pro",
@@ -79,7 +79,7 @@ export const tierConfig: Record<SubscriptionTier, {
       "Red & green flags",
       "100 scans per month",
     ],
-    dataPointsIncluded: ["Profile Photo", "Account Age", "Follower Ratio", "Posting Activity", "Engagement Rate", "Profile Completeness"],
+    dataPointsIncluded: ["Profile Photo", "Photo Authenticity", "Reverse Image Search", "Account Age", "Follower Ratio", "Posting Activity", "Engagement Rate", "Profile Completeness", "Username Pattern", "Recent Activity"],
   },
   premium: {
     name: "Premium",
@@ -96,7 +96,7 @@ export const tierConfig: Record<SubscriptionTier, {
       "200 scans per month",
       "Bulk Follower Scan (Coming Soon)",
     ],
-    dataPointsIncluded: ["Profile Photo", "Account Age", "Follower Ratio", "Posting Activity", "Engagement Rate", "Profile Completeness", "Bio Analysis", "Link Verification"],
+    dataPointsIncluded: ["Profile Photo", "Photo Authenticity", "Reverse Image Search", "Account Age", "Follower Ratio", "Posting Activity", "Engagement Rate", "Profile Completeness", "Bio Analysis", "Link Verification", "Username Pattern", "Recent Activity", "Follower Quality"],
   },
 };
 

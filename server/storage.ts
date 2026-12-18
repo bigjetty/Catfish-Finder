@@ -84,6 +84,12 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
   const faceDetected = random(100) > 20;
   const possibleAiPhoto = random(100) > 85;
   const limitedDataPlatform = ['signal','zangi','whatsapp','telegram'].includes(platform);
+  const usernameHasManyNumbers = (username.match(/\d/g) || []).length >= 4;
+  const profileComplete = random(100) > 30;
+  const bioAuthentic = random(100) > 25;
+  const linksVerified = random(100) > 35;
+  const recentActivity = random(100) > 25;
+  const followerQualityGood = random(100) > 30;
   
   let score = 100;
   if (isNewAccount) score -= 20;
@@ -95,6 +101,13 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
   if (reverseImageMatches > 8) score -= 15;
   else if (reverseImageMatches > 3) score -= 5;
   if (limitedDataPlatform) score -= 15;
+  if (usernameHasManyNumbers) score -= 5;
+  if (!profileComplete) score -= 5;
+  if (!bioAuthentic) score -= 10;
+  if (!linksVerified) score -= 5;
+  if (!recentActivity) score -= 10;
+  if (!followerQualityGood) score -= 10;
+  if (engagementRate < 1) score -= 10;
   score = Math.max(0, Math.min(100, score));
 
   // Full scoring breakdown: every profile starts at 100 and points are
@@ -110,6 +123,13 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
   if (reverseImageMatches > 8) scoreBreakdown.push({ label: 'Photo found in many places', points: -15, detail: `Reverse image search found ${reverseImageMatches} matches` });
   else if (reverseImageMatches > 3) scoreBreakdown.push({ label: 'Photo found on multiple platforms', points: -5, detail: `Reverse image search found ${reverseImageMatches} matches` });
   if (limitedDataPlatform) scoreBreakdown.push({ label: 'Limited public data', points: -15, detail: 'This platform shares little public profile data, so the score is capped' });
+  if (usernameHasManyNumbers) scoreBreakdown.push({ label: 'Username has many numbers', points: -5, detail: 'Random-looking usernames are common on fake profiles' });
+  if (!profileComplete) scoreBreakdown.push({ label: 'Incomplete profile', points: -5, detail: 'Missing bio, location, or links' });
+  if (!bioAuthentic) scoreBreakdown.push({ label: 'Bio looks copied or generic', points: -10, detail: 'Bio content does not look original' });
+  if (!linksVerified) scoreBreakdown.push({ label: 'Links could not be verified', points: -5, detail: 'External links are missing or inactive' });
+  if (!recentActivity) scoreBreakdown.push({ label: 'No recent activity', points: -10, detail: 'No recent posts or activity found' });
+  if (!followerQualityGood) scoreBreakdown.push({ label: 'Low-quality followers', points: -10, detail: 'Many followers look inactive or fake' });
+  if (engagementRate < 1) scoreBreakdown.push({ label: 'Very low engagement', points: -10, detail: 'Posts get unusually little engagement' });
   
   let riskLevel: RiskLevel = 'low';
   if (score < 50) riskLevel = 'high';
@@ -158,22 +178,27 @@ function generateMockAnalysis(url: string, platform: Platform, tier: Subscriptio
     },
     {
       name: 'Profile Completeness',
-      status: 'verified',
-      description: 'Bio, location, and links provided',
+      status: profileComplete ? 'verified' : 'suspicious',
+      description: profileComplete ? 'Bio, location, and links provided' : 'Profile is missing details',
       weight: 10,
     },
     {
       name: 'Bio Analysis',
-      status: 'verified',
-      description: 'Bio content appears authentic',
+      status: bioAuthentic ? 'verified' : 'suspicious',
+      description: bioAuthentic ? 'Bio content appears authentic' : 'Bio looks copied or generic',
       weight: 10,
     },
     {
       name: 'Link Verification',
-      status: 'verified',
-      description: 'External links verified and active',
+      status: linksVerified ? 'verified' : 'suspicious',
+      description: linksVerified ? 'External links verified and active' : 'Links missing or inactive',
       weight: 10,
     },
+    { name: 'Photo Authenticity', status: (possibleStockPhoto || possibleAiPhoto) ? 'suspicious' : 'verified', description: possibleAiPhoto ? 'Photo may be AI-generated' : possibleStockPhoto ? 'Photo may be stock or reused' : 'Photo looks original', weight: 20 },
+    { name: 'Reverse Image Search', status: reverseImageMatches > 8 ? 'suspicious' : 'verified', description: `${reverseImageMatches} reverse image matches found`, weight: 15 },
+    { name: 'Username Pattern', status: usernameHasManyNumbers ? 'suspicious' : 'verified', description: usernameHasManyNumbers ? 'Username contains many numbers' : 'Username looks natural', weight: 5 },
+    { name: 'Recent Activity', status: recentActivity ? 'verified' : 'suspicious', description: recentActivity ? 'Recent activity found' : 'No recent activity found', weight: 10 },
+    { name: 'Follower Quality', status: followerQualityGood ? 'verified' : 'suspicious', description: followerQualityGood ? 'Followers look real and active' : 'Many followers look inactive or fake', weight: 10 },
   ];
   
   const dataPoints = allDataPoints.filter(dp => includedDataPoints.includes(dp.name));
