@@ -111,6 +111,8 @@ export const platforms = [
   "snapchat",
   "whatsapp",
   "telegram",
+  "signal",
+  "zangi",
   "other"
 ] as const;
 

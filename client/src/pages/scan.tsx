@@ -24,7 +24,7 @@ import {
   Crown,
   Zap
 } from "lucide-react";
-import { SiInstagram, SiFacebook, SiTiktok, SiLinkedin, SiSnapchat, SiWhatsapp, SiTelegram } from "react-icons/si";
+import { SiInstagram, SiFacebook, SiTiktok, SiLinkedin, SiSnapchat, SiWhatsapp, SiTelegram, SiSignal } from "react-icons/si";
 
 interface UsageInfo {
   tier: SubscriptionTier;
@@ -47,6 +47,8 @@ const platformIcons: Record<string, JSX.Element> = {
   snapchat: <SiSnapchat className="h-4 w-4" />,
   whatsapp: <SiWhatsapp className="h-4 w-4" />,
   telegram: <SiTelegram className="h-4 w-4" />,
+  signal: <SiSignal className="h-4 w-4" />,
+  zangi: <SiTelegram className="h-4 w-4" />,
 };
 
 const platformLabels: Record<string, string> = {
@@ -59,6 +61,8 @@ const platformLabels: Record<string, string> = {
   snapchat: "Snapchat",
   whatsapp: "What's Up App",
   telegram: "Telegram",
+  signal: "Signal",
+  zangi: "Zangi",
   other: "Other Platform",
 };
 
