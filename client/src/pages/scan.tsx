@@ -11,7 +11,7 @@ import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
 import { ThemeToggle } from "@/components/theme-toggle";
 import { useToast } from "@/hooks/use-toast";
-import { apiRequest } from "@/lib/queryClient";
+import { apiRequest, getDeviceId } from "@/lib/queryClient";
 import { insertScanRequestSchema, platforms, subscriptionTiers, tierConfig, type InsertScanRequest, type ProfileScan, type SubscriptionTier } from "@shared/schema";
 import { 
   Shield, 
@@ -163,7 +163,7 @@ export default function Scan() {
     try {
       const res = await fetch("/api/promo/redeem", {
         method: "POST",
-        headers: { "Content-Type": "application/json" },
+        headers: { "Content-Type": "application/json", "x-session-id": getDeviceId() },
         body: JSON.stringify({ code: codeInput }),
         credentials: "include",
       });

@@ -18,7 +18,7 @@ function getUserId(req: any): string {
   // Use session ID, IP address, or a combination as user identifier
   const ip = req.headers['x-forwarded-for'] || req.socket?.remoteAddress || 'unknown';
   const sessionId = req.headers['x-session-id'] || '';
-  return `${ip}-${sessionId}`.slice(0, 64);
+  return sessionId ? `device-${sessionId}`.slice(0, 64) : `${ip}`.slice(0, 64);
 }
 
 export async function registerRoutes(
