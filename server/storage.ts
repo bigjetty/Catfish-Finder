@@ -47,8 +47,8 @@ function extractUsername(url: string, platform: Platform): string {
   try {
     const urlObj = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
     const pathParts = urlObj.pathname.split('/').filter(Boolean);
-    const last = pathParts[pathParts.length - 1] || 'unknown_user';
-    return last.replace(/^@/, '');
+    const first = (pathParts[0] === 'user' || pathParts[0] === 'add') ? pathParts[1] : pathParts[0];
+    return (first || 'unknown_user').replace(/^@/, '');
   } catch {
     return raw.replace(/^@/, '') || 'unknown_user';
   }

@@ -543,14 +543,60 @@ export default function Scan() {
                   name="profileUrl"
                   render={({ field }) => (
                     <FormItem>
-                      <FormLabel>Username</FormLabel>
-                      <FormControl>
-                        <Input 
-                          placeholder="Enter username (e.g. johndoe)" 
-                          {...field}
-                          data-testid="input-username"
-                        />
-                      </FormControl>
+                      <FormLabel>Username or profile link</FormLabel>
+                      <div className="flex gap-2">
+                        <FormControl>
+                          <Input
+                            placeholder="Paste @username or profile link"
+                            {...field}
+                            onChange={(e) => {
+                              field.onChange(e);
+                              const v = e.target.value.toLowerCase();
+                              const map: [string, string][] = [
+                                ["instagram.com", "instagram"], ["tiktok.com", "tiktok"],
+                                ["x.com", "twitter"], ["twitter.com", "twitter"],
+                                ["t.me", "telegram"], ["telegram", "telegram"],
+                                ["threads.net", "threads"], ["facebook.com", "facebook"],
+                                ["snapchat.com", "snapchat"], ["youtube.com", "youtube"],
+                                ["reddit.com", "reddit"], ["signal", "signal"], ["zangi", "zangi"],
+                              ];
+                              const hit = map.find(([k]) => v.includes(k));
+                              if (hit) form.setValue("platform", hit[1] as never);
+                            }}
+                            data-testid="input-username"
+                          />
+                        </FormControl>
+                        <Button
+                          type="button"
+                          variant="outline"
+                          data-testid="button-paste-username"
+                          onClick={async () => {
+                            try {
+                              const text = await navigator.clipboard.readText();
+                              if (text) {
+                                field.onChange(text.trim());
+                                const v = text.toLowerCase();
+                                const map: [string, string][] = [
+                                  ["instagram.com", "instagram"], ["tiktok.com", "tiktok"],
+                                  ["x.com", "twitter"], ["twitter.com", "twitter"],
+                                  ["t.me", "telegram"], ["threads.net", "threads"],
+                                  ["facebook.com", "facebook"], ["snapchat.com", "snapchat"],
+                                  ["youtube.com", "youtube"], ["reddit.com", "reddit"],
+                                ];
+                                const hit = map.find(([k]) => v.includes(k));
+                                if (hit) form.setValue("platform", hit[1] as never);
+                              }
+                            } catch {
+                              /* clipboard blocked; long-press paste still works */
+                            }
+                          }}
+                        >
+                          Paste
+                        </Button>
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        Copy the @username or the profile link from the app, tap Paste — platform fills in by itself.
+                      </p>
                       <FormMessage />
                     </FormItem>
                   )}
