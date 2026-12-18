@@ -66,7 +66,7 @@ export async function registerRoutes(
         const trialUsed = await storage.isTrialUsed(userId);
         if (trialUsed) {
           return res.status(403).json({
-            message: "You've used your free trial scan. Please choose a plan to keep verifying profiles.",
+            message: "Thank you for trying our app. Please feel free to pick a plan.",
             requiresSubscription: true,
             trialUsed: true,
           });
