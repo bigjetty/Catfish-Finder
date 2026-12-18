@@ -13,19 +13,21 @@ export interface SweepHit {
 interface PlatformCheck {
   platform: string;
   url: (u: string) => string;
-  // Some sites return 200 for missing users; these need a body check.
-  missingText?: string;
+  // Many sites return 200 for missing users (soft 404). Only platforms
+  // with a reliable signal get a found/not_found verdict; the rest are
+  // honestly reported "unknown" with a link to check by hand.
+  verify?: "title" | "telegram";
 }
 
 const PLATFORMS: PlatformCheck[] = [
-  { platform: "Instagram", url: (u) => `https://www.instagram.com/${u}/` },
+  { platform: "Instagram", url: (u) => `https://www.instagram.com/${u}/`, verify: "title" },
   { platform: "TikTok", url: (u) => `https://www.tiktok.com/@${u}` },
   { platform: "X (Twitter)", url: (u) => `https://x.com/${u}` },
   { platform: "Threads", url: (u) => `https://www.threads.net/@${u}` },
   { platform: "Facebook", url: (u) => `https://www.facebook.com/${u}` },
   { platform: "YouTube", url: (u) => `https://www.youtube.com/@${u}` },
   { platform: "Reddit", url: (u) => `https://www.reddit.com/user/${u}` },
-  { platform: "Telegram", url: (u) => `https://t.me/${u}`, missingText: "tgme_page_title" },
+  { platform: "Telegram", url: (u) => `https://t.me/${u}`, verify: "telegram" },
   { platform: "Snapchat", url: (u) => `https://www.snapchat.com/add/${u}` },
   { platform: "Pinterest", url: (u) => `https://www.pinterest.com/${u}/` },
   { platform: "Twitch", url: (u) => `https://www.twitch.tv/${u}` },
@@ -63,14 +65,22 @@ async function checkOne(check: PlatformCheck, username: string): Promise<SweepHi
       return { platform: check.platform, username, url, status: "not_found" };
     }
     if (res.status === 200) {
-      if (check.missingText) {
+      if (check.verify === "telegram") {
         const body = await res.text();
-        // Telegram serves a generic page; a real channel/user page carries
-        // the tgme_page_title block with the name in it.
-        const found = body.includes(check.missingText) && body.toLowerCase().includes(username);
+        const found = body.includes("tgme_page_title") && body.toLowerCase().includes(username);
         return { platform: check.platform, username, url, status: found ? "found" : "not_found" };
       }
-      return { platform: check.platform, username, url, status: "found" };
+      if (check.verify === "title") {
+        const body = await res.text();
+        const title = body.match(/<title[^>]*>(.*?)<\/title>/s)?.[1] || "";
+        const found = title.toLowerCase().includes(username.toLowerCase());
+        return { platform: check.platform, username, url, status: found ? "found" : "not_found" };
+      }
+      if (check.platform === "YouTube" || check.platform === "GitHub") {
+        return { platform: check.platform, username, url, status: "found" };
+      }
+      // Soft-404 platform: cannot verify server-side. Honest unknown.
+      return { platform: check.platform, username, url, status: "unknown" };
     }
     // 401/403/429 etc: platform blocked the check. Say so honestly.
     return { platform: check.platform, username, url, status: "unknown" };
