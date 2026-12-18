@@ -39,12 +39,18 @@ export interface IStorage {
 }
 
 function extractUsername(url: string, platform: Platform): string {
+  const raw = (url || '').trim();
+  // Plain username or @handle typed into the form (the common case).
+  if (!raw.includes('://') && !raw.includes('/')) {
+    return raw.replace(/^@/, '') || 'unknown_user';
+  }
   try {
-    const urlObj = new URL(url);
+    const urlObj = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
     const pathParts = urlObj.pathname.split('/').filter(Boolean);
-    return pathParts[0] || 'unknown_user';
+    const last = pathParts[pathParts.length - 1] || 'unknown_user';
+    return last.replace(/^@/, '');
   } catch {
-    return 'unknown_user';
+    return raw.replace(/^@/, '') || 'unknown_user';
   }
 }
 
