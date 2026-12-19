@@ -4,6 +4,7 @@ import { serveStatic } from "./static";
 import { createServer } from "http";
 import { tierConfig, subscriptionTiers } from '../shared/schema';
 import { ensureTables } from "./db";
+import { SHARE_PNG_BASE64 } from "./share-image";
 
 const app = express();
 const httpServer = createServer(app);
@@ -34,6 +35,12 @@ app.use(
 );
 
 app.use(express.urlencoded({ extended: false }));
+
+app.get("/share.png", (_req, res) => {
+  res.setHeader("Content-Type", "image/png");
+  res.setHeader("Cache-Control", "public, max-age=86400");
+  res.send(Buffer.from(SHARE_PNG_BASE64, "base64"));
+});
 
 app.use((req, res, next) => {
   const start = Date.now();
