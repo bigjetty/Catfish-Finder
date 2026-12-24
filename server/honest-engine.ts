@@ -44,6 +44,8 @@ export interface AnalysisResult {
   scoreBreakdown: ScoreDeduction[];
   riskLevel: RiskLevel;
   confidence: "low" | "medium" | "high";
+  scoreCap: number;
+  insufficientData: boolean;
   checkedCount: number;
   totalChecks: number;
   dataPoints: DataPoint[];
@@ -114,6 +116,20 @@ const BIO_FLAGS = [
     detail: "A 'manager' controlling access is a common impersonator setup. Verify through official channels only." },
 ];
 
+// Small public-figure name list for impersonation warnings. A match is
+// a warning to verify through official channels, never proof either way.
+const CELEBRITY_TOKENS = [
+  "aniston", "jolie", "kardashian", "beyonce", "bieber", "grande",
+  "rihanna", "eminem", "oprah", "gadot", "johansson", "hemsworth",
+  "downey", "dicaprio", "bullock", "barrymore", "hewitt", "reeves",
+  "cruise", "pitt", "musk", "gaga", "selena", "gomez", "swift",
+  "drake", "lopez", "alba", "zendaya", "chalamet", "sweeney",
+];
+function celebrityTokenIn(text: string): string | null {
+  const alpha = String(text || "").toLowerCase().replace(/[^a-z]/g, "");
+  return CELEBRITY_TOKENS.find((t) => alpha.includes(t)) || null;
+}
+
 function monthsBetween(joined: string, now: Date): number | null {
   let y: number, m: number;
   const iso = String(joined).match(/^(\d{4})-(\d{1,2})/);
@@ -166,6 +182,12 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
         checks.push(check(flag.label, "warning", flag.points, flag.detail, bioSource));
       }
     }
+    const bioCeleb = celebrityTokenIn(bio);
+    if (bioCeleb && /\b(i am|i'm|im|this is|official account of|real)\b/i.test(bio)) {
+      hits++;
+      checks.push(check("Bio claims to be a public figure", "warning", -25,
+        `The bio claims to be a public figure ("${bioCeleb}"). Real celebrities are verified through official channels — a random account saying "I am" them is the impersonator pattern.`, bioSource));
+    }
     if (hits === 0) {
       checks.push(check("Bio red-flag phrases", "verified", 0,
         `No parody/VIP/money/move-apps/manager phrases found in the bio (${bioSource}). That does not prove the bio is truthful.`, bioSource));
@@ -178,7 +200,11 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
   // 3. Username pattern (real) + display-name vs username
   if (username) {
     const digits = (username.match(/\d/g) || []).length;
-    if (digits >= 4) {
+    const trailingDigits = (username.match(/\d+$/) || [""])[0].length;
+    if (trailingDigits >= 4) {
+      checks.push(check("Username pattern", "warning", -10,
+        `Username ends in a ${trailingDigits}-digit number string — name-plus-random-numbers is a classic impersonator handle pattern.`, "real check"));
+    } else if (digits >= 4) {
       checks.push(check("Username pattern", "warning", -5,
         `Username contains ${digits} numbers — random-looking names are common on fake profiles.`, "real check"));
     } else {
@@ -186,6 +212,11 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
         "Username does not look randomly generated.", "real check"));
     }
     const display = typeof input.displayName === "string" ? input.displayName.trim() : "";
+    const celeb = celebrityTokenIn(username) || (display ? celebrityTokenIn(display) : null);
+    if (celeb) {
+      checks.push(check("Name matches a public figure", "warning", -15,
+        `The ${celebrityTokenIn(username) ? "username" : "display name"} contains "${celeb}", a public figure's name. Impersonation check needed — compare against the person's official verified account before trusting anything here.`, "real check"));
+    }
     if (display) {
       const tokens = display.toLowerCase().replace(/[^a-z ]/g, "").split(/\s+/).filter((t) => t.length >= 3);
       const lowerUser = username.toLowerCase();
@@ -229,6 +260,9 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
     if (following > followers * 10 && following >= 100) {
       checks.push(check("Follower ratio", "warning", -25,
         `${statsVerb} ${followers.toLocaleString()} followers / ${following.toLocaleString()} following — following far more than follow back.`, statsSource));
+    } else if (following > followers * 2 && following >= 1000) {
+      checks.push(check("Follower ratio", "warning", -15,
+        `${statsVerb} ${followers.toLocaleString()} followers / ${following.toLocaleString()} following — following more than twice as many as follow back. Established public figures do not follow thousands of strangers.`, statsSource));
     } else if (ratio > 100) {
       checks.push(check("Follower ratio", "warning", -15,
         `${statsVerb} ${followers.toLocaleString()} followers / ${following.toLocaleString()} following — a ratio over 100:1 can mean bought followers.`, statsSource));
@@ -300,6 +334,21 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
   checks.push(check("Recent activity & links", "not_checked", 0,
     "Not checked — we cannot see their recent posts or verify their links from here.", "not checked"));
 
+  // Coverage cap: unknowns take no points, so without a cap an
+  // unchecked profile scored 95/100 on username parsing alone (caught
+  // live Dec 24, 2026: @AnistonJen8012). Cap scales with checks that
+  // actually ran: 55 base (handle parsed) + 10 bio + 20 figures
+  // (joined 7 / ratio 7 / posts 6) + 10 sweep determined. Photo
+  // checks are not wired yet, so the ceiling is 95 until they are.
+  const figuresCap =
+    (ageMonths !== null ? 7 : 0) +
+    (followers !== null && following !== null ? 7 : 0) +
+    (posts !== null ? 6 : 0);
+  const sweepCheck = checks.find((c) => c.name === "Cross-platform username");
+  const scoreCap = 55 + (bio ? 10 : 0) + figuresCap +
+    (sweepCheck && sweepCheck.status !== "not_checked" ? 10 : 0);
+  const insufficientData = !bio || figuresCap < 20;
+
   // Score shows its work: headline === 100 + sum(breakdown), always.
   const breakdown: ScoreDeduction[] = checks
     .filter((c) => c.points !== 0)
@@ -309,10 +358,14 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
     breakdown.push({ label: "Score floor", points: -score, detail: "Score cannot go below 0." });
     score = 0;
   }
-  if (score > 100) score = 100;
+  if (score > scoreCap) {
+    breakdown.push({ label: "Insufficient data cap", points: scoreCap - score,
+      detail: `Only ${checks.filter((c) => c.status !== "not_checked").length} of ${checks.length} checks could run, so the score is capped at ${scoreCap}. Unchecked is not the same as clean — enter the profile figures and bio for a score that means something.` });
+    score = scoreCap;
+  }
 
   const checkedCount = checks.filter((c) => c.status !== "not_checked").length;
-  const confidence = checkedCount >= 7 ? "high" : checkedCount >= 5 ? "medium" : "low";
+  const confidence = scoreCap <= 60 ? "low" : checkedCount >= 7 ? "high" : checkedCount >= 5 ? "medium" : "low";
   const parody = checks.some((c) => c.name.startsWith("Bio says parody"));
   const riskLevel: RiskLevel = parody || score < 50 ? "high" : score < 75 ? "medium" : "low";
 
@@ -323,6 +376,8 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
     scoreBreakdown: breakdown,
     riskLevel,
     confidence,
+    scoreCap,
+    insufficientData,
     checkedCount,
     totalChecks: checks.length,
     dataPoints: checks,

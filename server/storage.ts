@@ -281,6 +281,8 @@ export class MemStorage implements IStorage {
       riskLevel: analysis.riskLevel,
       confidence: analysis.confidence,
       checkedCount: analysis.checkedCount,
+      scoreCap: analysis.scoreCap,
+      insufficientData: analysis.insufficientData,
       totalChecks: analysis.totalChecks,
       dataPoints: analysis.dataPoints,
       imageAnalysis: analysis.imageAnalysis,

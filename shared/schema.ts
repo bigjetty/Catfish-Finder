@@ -160,6 +160,8 @@ export interface ProfileScan {
   } | null;
   confidence?: "low" | "medium" | "high";
   checkedCount?: number;
+  scoreCap?: number;
+  insufficientData?: boolean;
   totalChecks?: number;
   // Only real figures: pulled from the platform API when available, or
   // entered by the user from the profile and labeled as such. Null =

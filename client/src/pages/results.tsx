@@ -198,8 +198,17 @@ export default function Results() {
                   {scan.riskLevel === "high" && <XCircle className="h-3 w-3 mr-1" />}
                   {riskLabels[scan.riskLevel]}
                 </Badge>
+                {scan.insufficientData && (
+                  <div className="mt-3 rounded-md border-2 border-red-500 bg-red-500/10 p-3" data-testid="banner-insufficient-data">
+                    <p className="font-bold text-red-400">Insufficient data — score capped at {scan.scoreCap ?? scan.verificationScore}</p>
+                    <p className="text-sm text-zinc-300">
+                      Too few checks could run for a trust score. Unchecked is not the same as clean.
+                      Enter the followers / following / posts / joined date and paste the bio from the profile, then scan again.
+                    </p>
+                  </div>
+                )}
                 {scan.confidence && (
-                  <p className="text-xs text-muted-foreground mt-2" data-testid="text-confidence">
+                  <p className="text-sm font-medium mt-2" data-testid="text-confidence">
                     Confidence: {scan.confidence} — {scan.checkedCount} of {scan.totalChecks} checks actually ran.
                     Anything not checked is labeled Not checked, never guessed.
                   </p>

@@ -124,3 +124,43 @@ test("sweep results match username case-insensitively; unknowns take no points",
   const dp = r.dataPoints.find((d) => d.name === "Cross-platform username");
   assert.ok(dp && dp.status === "not_checked" && dp.points === 0);
 });
+
+test("@AnistonJen8012 with NO entered data: capped score + handle warnings, never 95", () => {
+  const r = analyzeProfile({
+    profileUrlOrUsername: "https://x.com/AnistonJen8012",
+    platform: "twitter",
+    now: NOW,
+  });
+  assert.equal(r.insufficientData, true);
+  assert.equal(r.scoreCap, 55);
+  assert.ok(r.verificationScore <= 55, `score ${r.verificationScore}`);
+  assert.notEqual(r.riskLevel, "low");
+  assert.equal(r.confidence, "low");
+  const names = r.dataPoints.filter((d) => d.status === "warning").map((d) => d.name);
+  assert.ok(names.includes("Username pattern"), names.join(","));
+  assert.ok(names.includes("Name matches a public figure"), names.join(","));
+  assert.ok(r.scoreBreakdown.some((b) => b.label === "Insufficient data cap"));
+  const sum = 100 + r.scoreBreakdown.reduce((a, b) => a + b.points, 0);
+  assert.equal(r.verificationScore, sum);
+});
+
+test("@AnistonJen8012 WITH entered figures+bio: following>>followers + celebrity claim, much lower", () => {
+  const r = analyzeProfile({
+    profileUrlOrUsername: "https://x.com/AnistonJen8012",
+    platform: "twitter",
+    bio: "I am Jennifer Aniston from usa and single",
+    entered: { followers: 2375, following: 7369, posts: 1094, joinedDate: "April 2024" },
+    now: NOW,
+  });
+  assert.equal(r.insufficientData, false);
+  assert.equal(r.accountMetrics.followerCount, 2375);
+  assert.equal(r.accountMetrics.followingCount, 7369);
+  const ratio = r.dataPoints.find((d) => d.name === "Follower ratio");
+  assert.ok(ratio && ratio.status === "warning" && ratio.points === -15);
+  const claim = r.dataPoints.find((d) => d.name === "Bio claims to be a public figure");
+  assert.ok(claim && claim.status === "warning" && claim.points === -25);
+  assert.ok(r.verificationScore <= 40, `score ${r.verificationScore}`);
+  assert.equal(r.riskLevel, "high");
+  const sum = 100 + r.scoreBreakdown.reduce((a, b) => a + b.points, 0);
+  assert.equal(r.verificationScore, sum);
+});
