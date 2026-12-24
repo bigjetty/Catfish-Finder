@@ -85,7 +85,7 @@ export default function CheckoutSuccess() {
 
           {status === 'success' && (
             <>
-              <CheckCircle className="h-16 w-16 mx-auto mb-6 text-green-500" />
+              <CheckCircle className="h-16 w-16 mx-auto mb-6 text-red-500" />
               <h1 className="text-2xl font-bold mb-2" data-testid="text-status-success">Payment Successful!</h1>
               <p className="text-muted-foreground mb-4">
                 Thank you for subscribing. Redirecting you to the scanner...

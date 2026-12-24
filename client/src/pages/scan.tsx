@@ -130,7 +130,7 @@ function UsernameSweep() {
               <ul className="space-y-1 text-sm">
                 {found.map((r) => (
                   <li key={`${r.platform}-${r.username}`} className="flex items-center gap-2">
-                    <CheckCircle className="h-3 w-3 text-green-500 shrink-0" />
+                    <CheckCircle className="h-3 w-3 text-red-500 shrink-0" />
                     <a href={r.url} target="_blank" rel="noreferrer" className="underline">
                       {r.platform}: @{r.username}
                     </a>
@@ -400,11 +400,11 @@ export default function Scan() {
             <Form {...form}>
               <form onSubmit={form.handleSubmit(onSubmit)} className="space-y-6">
                 {isAdmin && (
-                  <div className="bg-green-500/20 border-2 border-green-500 rounded-md p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
+                  <div className="bg-red-500/15 border-2 border-red-500 rounded-md p-4 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-3">
                     <div className="flex items-center gap-3">
-                      <Crown className="h-6 w-6 text-green-500 shrink-0" />
+                      <Crown className="h-6 w-6 text-red-500 shrink-0" />
                       <div>
-                        <p className="font-semibold text-green-600 dark:text-green-400">Admin Mode Active</p>
+                        <p className="font-semibold text-red-400">Admin Mode Active</p>
                         <p className="text-sm text-muted-foreground">Free access to all features</p>
                       </div>
                     </div>
@@ -429,10 +429,10 @@ export default function Scan() {
                 )}
 
                 {hasPromo && !isAdmin && (
-                  <div className="bg-green-500/20 border-2 border-green-500 rounded-md p-4 flex items-center gap-3" data-testid="banner-promo-active">
-                    <Crown className="h-6 w-6 text-green-500 shrink-0" />
+                  <div className="bg-red-500/15 border-2 border-red-500 rounded-md p-4 flex items-center gap-3" data-testid="banner-promo-active">
+                    <Crown className="h-6 w-6 text-red-500 shrink-0" />
                     <div>
-                      <p className="font-semibold text-green-600 dark:text-green-400">Promo Code Active{promoLabel ? ` — ${promoLabel}` : ""}</p>
+                      <p className="font-semibold text-red-400">Promo Code Active{promoLabel ? ` — ${promoLabel}` : ""}</p>
                       <p className="text-sm text-muted-foreground">Free scans unlocked</p>
                     </div>
                   </div>
@@ -501,7 +501,7 @@ export default function Scan() {
                             >
                               <div className="font-semibold">{tier.name}</div>
                               {isAdmin ? (
-                                <div className="text-lg font-bold text-green-500">FREE</div>
+                                <div className="text-lg font-bold text-red-500">FREE</div>
                               ) : (
                                 <div className="text-lg font-bold">{tier.priceLabel}</div>
                               )}
@@ -750,7 +750,7 @@ export default function Scan() {
                     <ul className="space-y-1">
                       {tierConfig[selectedTier].features.map((feature, index) => (
                         <li key={index} className="flex items-center gap-2">
-                          <CheckCircle className="h-3 w-3 text-green-500 shrink-0" />
+                          <CheckCircle className="h-3 w-3 text-red-500 shrink-0" />
                           <span>{feature}</span>
                         </li>
                       ))}

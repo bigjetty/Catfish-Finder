@@ -52,7 +52,7 @@ export async function registerRoutes(
       const promo = await storage.hasActivePromo(userId);
       if (promo.hasPromo) {
         // Promo scans use the tier picked on the form and show the full
-        // analysis, including red/green flags and the score breakdown.
+        // analysis, including red flags and positive signs and the score breakdown.
         const promoTier = validatedData.tier || 'basic';
         const scan = await storage.createScan({ ...validatedData, tier: promoTier }, userId, { isTrial: true });
         res.status(201).json({ ...scan, promo: true });
@@ -72,7 +72,7 @@ export async function registerRoutes(
           });
         }
         // Trial scans use the tier picked on the form and show the full
-        // analysis, including red/green flags and the score breakdown.
+        // analysis, including red flags and positive signs and the score breakdown.
         const trialTier = validatedData.tier || 'basic';
         const scan = await storage.createScan({ ...validatedData, tier: trialTier }, userId, { isTrial: true });
         await storage.markTrialUsed(userId);

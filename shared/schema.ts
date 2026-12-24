@@ -75,7 +75,7 @@ export const tierConfig: Record<SubscriptionTier, {
     features: [
       "Everything in Basic",
       "Cross-platform username sweep",
-      "Red & green flags with sources labeled",
+      "Red flags & positive signs, sources labeled",
       "Unknowns labeled \u2014 never guessed",
       "100 scans per month",
     ],

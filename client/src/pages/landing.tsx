@@ -153,11 +153,11 @@ export default function Landing() {
             </div>
             <div className="flex items-center justify-center gap-6 mt-8 text-sm text-muted-foreground">
               <div className="flex items-center gap-2">
-                <CheckCircle className="h-4 w-4 text-green-500" />
+                <CheckCircle className="h-4 w-4 text-red-500" />
                 <span>First scan free</span>
               </div>
               <div className="flex items-center gap-2">
-                <Star className="h-4 w-4 text-yellow-500" />
+                <Star className="h-4 w-4 text-red-500" />
                 <span>We show our work — unknowns labeled, never guessed</span>
               </div>
             </div>
@@ -282,19 +282,19 @@ export default function Landing() {
               </p>
               <ul className="space-y-4">
                 <li className="flex items-start gap-3">
-                  <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 shrink-0" />
+                  <CheckCircle className="h-5 w-5 text-red-500 mt-0.5 shrink-0" />
                   <span>Catch parody and fan accounts hiding in plain sight</span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 shrink-0" />
+                  <CheckCircle className="h-5 w-5 text-red-500 mt-0.5 shrink-0" />
                   <span>Spot VIP, gift-card, and crypto money pitches in the bio</span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 shrink-0" />
+                  <CheckCircle className="h-5 w-5 text-red-500 mt-0.5 shrink-0" />
                   <span>Every score shows its work — each deduction explained</span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 shrink-0" />
+                  <CheckCircle className="h-5 w-5 text-red-500 mt-0.5 shrink-0" />
                   <span>Unknowns labeled Not checked — we don't invent numbers</span>
                 </li>
               </ul>
@@ -309,7 +309,7 @@ export default function Landing() {
                 <div className="text-sm text-muted-foreground">Platforms Swept</div>
               </Card>
               <Card className="p-6 text-center" data-testid="card-stat-accuracy">
-                <div className="text-4xl font-bold text-green-500 mb-2">0</div>
+                <div className="text-4xl font-bold text-red-500 mb-2">0</div>
                 <div className="text-sm text-muted-foreground">Invented Numbers</div>
               </Card>
               <Card className="p-6 text-center" data-testid="card-stat-platforms">
@@ -399,7 +399,7 @@ export default function Landing() {
                     <ul className="space-y-3 mb-6">
                       {tier.features.map((feature, index) => (
                         <li key={index} className="flex items-start gap-2 text-sm">
-                          <CheckCircle className="h-4 w-4 text-green-500 shrink-0 mt-0.5" />
+                          <CheckCircle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
                           <span>{feature}</span>
                         </li>
                       ))}

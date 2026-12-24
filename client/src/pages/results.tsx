@@ -24,9 +24,9 @@ import {
 } from "lucide-react";
 
 const riskColors: Record<RiskLevel, { bg: string; text: string; border: string }> = {
-  low: { bg: "bg-green-500/10", text: "text-green-600 dark:text-green-400", border: "border-green-500/20" },
-  medium: { bg: "bg-yellow-500/10", text: "text-yellow-600 dark:text-yellow-400", border: "border-yellow-500/20" },
-  high: { bg: "bg-red-500/10", text: "text-red-600 dark:text-red-400", border: "border-red-500/20" },
+  low: { bg: "bg-white/5", text: "text-zinc-100", border: "border-white/25" },
+  medium: { bg: "bg-red-500/10", text: "text-red-300", border: "border-red-500/30" },
+  high: { bg: "bg-red-600/20", text: "text-red-400", border: "border-red-500/50" },
 };
 
 const riskLabels: Record<RiskLevel, string> = {
@@ -36,8 +36,8 @@ const riskLabels: Record<RiskLevel, string> = {
 };
 
 const statusIcons = {
-  verified: <CheckCircle className="h-4 w-4 text-green-500" />,
-  warning: <AlertTriangle className="h-4 w-4 text-yellow-500" />,
+  verified: <CheckCircle className="h-4 w-4 text-zinc-100" />,
+  warning: <AlertTriangle className="h-4 w-4 text-red-400" />,
   not_checked: <HelpCircle className="h-4 w-4 text-muted-foreground" />,
 };
 
@@ -215,8 +215,8 @@ export default function Results() {
                       scan.verificationScore <= 40 
                         ? "bg-red-500" 
                         : scan.verificationScore <= 60 
-                          ? "bg-yellow-500" 
-                          : "bg-green-500"
+                          ? "bg-red-400" 
+                          : "bg-zinc-100"
                     }
                     data-testid="progress-score"
                   />
@@ -245,9 +245,9 @@ export default function Results() {
                   <span className="font-bold">100</span>
                 </div>
                 {scan.scoreBreakdown.length === 0 && (
-                  <div className="flex justify-between items-center p-3 rounded-md bg-green-500/10 border border-green-500/20">
+                  <div className="flex justify-between items-center p-3 rounded-md bg-white/5 border border-white/25">
                     <span className="font-medium">No deductions — no red flags found</span>
-                    <span className="font-bold text-green-500">0 points lost</span>
+                    <span className="font-bold text-zinc-100">0 points lost</span>
                   </div>
                 )}
                 {scan.scoreBreakdown.map((deduction, index) => (
@@ -413,11 +413,11 @@ export default function Results() {
             </Card>
           )}
 
-          {/* Green Flags */}
+          {/* Positive Signs */}
           {scan.greenFlags.length > 0 && (
-            <Card data-testid="card-green-flags">
+            <Card data-testid="card-positive-signs">
               <CardHeader className="pb-4">
-                <CardTitle className="text-lg flex items-center gap-2 text-green-500">
+                <CardTitle className="text-lg flex items-center gap-2 text-zinc-100">
                   <ThumbsUp className="h-5 w-5" />
                   Positive Signs ({scan.greenFlags.length})
                 </CardTitle>
@@ -428,9 +428,9 @@ export default function Results() {
                     <li 
                       key={index}
                       className="flex items-start gap-2 text-sm"
-                      data-testid={`text-green-flag-${index}`}
+                      data-testid={`text-positive-sign-${index}`}
                     >
-                      <CheckCircle className="h-4 w-4 text-green-500 shrink-0 mt-0.5" />
+                      <CheckCircle className="h-4 w-4 text-zinc-100 shrink-0 mt-0.5" />
                       <span>{flag}</span>
                     </li>
                   ))}

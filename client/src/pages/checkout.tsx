@@ -102,7 +102,7 @@ export default function Checkout() {
                   <ul className="space-y-2">
                     {tierConfig[selectedTier].features.map((feature, index) => (
                       <li key={index} className="flex items-start gap-2 text-sm">
-                        <CheckCircle className="h-4 w-4 text-green-500 shrink-0 mt-0.5" />
+                        <CheckCircle className="h-4 w-4 text-red-500 shrink-0 mt-0.5" />
                         <span>{feature}</span>
                       </li>
                     ))}
@@ -123,7 +123,7 @@ export default function Checkout() {
                   <p className="font-semibold text-sm text-muted-foreground mb-2">YOU WILL GET:</p>
                   {tierConfig[selectedTier].features.map((feature, index) => (
                     <div key={index} className="flex items-center gap-3">
-                      <CheckCircle className="h-5 w-5 text-green-500 shrink-0" />
+                      <CheckCircle className="h-5 w-5 text-red-500 shrink-0" />
                       <span className="font-medium">{feature}</span>
                     </div>
                   ))}
@@ -132,12 +132,12 @@ export default function Checkout() {
             )}
 
             {/* Instructions */}
-            <div className="bg-amber-50 dark:bg-amber-950/30 border border-amber-200 dark:border-amber-800 rounded-lg p-4 mb-6">
+            <div className="bg-red-500/10 border border-red-500/40 rounded-lg p-4 mb-6">
               <div className="flex items-start gap-3">
-                <AlertCircle className="h-5 w-5 text-amber-600 dark:text-amber-400 shrink-0 mt-0.5" />
+                <AlertCircle className="h-5 w-5 text-red-400 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="font-semibold text-amber-800 dark:text-amber-300 mb-1">Important: Add Plan Name to Payment</h4>
-                  <p className="text-sm text-amber-700 dark:text-amber-400">
+                  <h4 className="font-semibold text-red-300 mb-1">Important: Add Plan Name to Payment</h4>
+                  <p className="text-sm text-zinc-300">
                     When you pay on PayPal, please add <strong>"{selectedTier ? tierConfig[selectedTier].name : 'your plan name'}"</strong> in the note/message field. 
                     This helps us activate your subscription quickly!
                   </p>
