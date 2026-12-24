@@ -138,8 +138,7 @@ export default function Landing() {
               <span className="text-primary">Fake Profiles</span>
             </h1>
             <p className="text-lg md:text-xl text-muted-foreground mb-8 max-w-2xl mx-auto" data-testid="text-hero-description">
-              Our advanced verification system analyzes social media profiles to detect catfish, 
-              scammers, and suspicious accounts before they can cause harm.
+              Paste a profile, copy the figures it shows, and we check them for impersonator red flags — parody accounts, VIP pitches, money asks, brand-new accounts. Every score shows its work.
             </p>
             <div className="flex flex-col sm:flex-row gap-4 justify-center">
               <a href="/scan">
@@ -155,11 +154,11 @@ export default function Landing() {
             <div className="flex items-center justify-center gap-6 mt-8 text-sm text-muted-foreground">
               <div className="flex items-center gap-2">
                 <CheckCircle className="h-4 w-4 text-green-500" />
-                <span>10,000+ Profiles Verified</span>
+                <span>First scan free</span>
               </div>
               <div className="flex items-center gap-2">
                 <Star className="h-4 w-4 text-yellow-500" />
-                <span>4.9/5 Rating</span>
+                <span>We show our work — unknowns labeled, never guessed</span>
               </div>
             </div>
           </div>
@@ -174,7 +173,7 @@ export default function Landing() {
               How It Works
             </h2>
             <p className="text-muted-foreground max-w-2xl mx-auto">
-              Get comprehensive profile verification in three simple steps
+              A straight answer in three simple steps
             </p>
           </div>
           <div className="grid md:grid-cols-3 gap-8">
@@ -186,7 +185,7 @@ export default function Landing() {
                 <div className="text-sm font-medium text-primary mb-2">Step 1</div>
                 <h3 className="text-xl font-semibold mb-3">Enter Profile URL</h3>
                 <p className="text-muted-foreground">
-                  Paste the profile URL from any supported social platform that you want to verify
+                  Paste the @username or profile link, plus the bio and figures shown on the profile — optional, but they make the check stronger
                 </p>
               </CardContent>
             </Card>
@@ -196,9 +195,9 @@ export default function Landing() {
                   <Activity className="h-8 w-8 text-primary" />
                 </div>
                 <div className="text-sm font-medium text-primary mb-2">Step 2</div>
-                <h3 className="text-xl font-semibold mb-3">Analysis Runs</h3>
+                <h3 className="text-xl font-semibold mb-3">Real Checks Run</h3>
                 <p className="text-muted-foreground">
-                  Our system analyzes multiple data points including images, activity, and account metrics
+                  Bio red-flag scan, username pattern, account-age and follower math, and a cross-platform username sweep. Anything we can't check is labeled Not checked
                 </p>
               </CardContent>
             </Card>
@@ -210,7 +209,7 @@ export default function Landing() {
                 <div className="text-sm font-medium text-primary mb-2">Step 3</div>
                 <h3 className="text-xl font-semibold mb-3">Get Results</h3>
                 <p className="text-muted-foreground">
-                  Receive a detailed verification report with trust score and risk assessment
+                  A 0–100 score with every deduction shown, each check labeled Verified, Warning, or Not checked — with its source
                 </p>
               </CardContent>
             </Card>
@@ -226,43 +225,43 @@ export default function Landing() {
               What We Analyze
             </h2>
             <p className="text-muted-foreground max-w-2xl mx-auto">
-              Our comprehensive verification checks multiple data points to give you a complete picture
+              Plain checks, plainly labeled. No invented numbers, ever
             </p>
           </div>
           <div className="grid sm:grid-cols-2 lg:grid-cols-4 gap-6">
             <Card data-testid="card-feature-images">
               <CardContent className="pt-6">
                 <Camera className="h-10 w-10 text-primary mb-4" />
-                <h3 className="font-semibold mb-2">Image Analysis</h3>
+                <h3 className="font-semibold mb-2">Bio Red-Flag Scan</h3>
                 <p className="text-sm text-muted-foreground">
-                  Reverse image search to detect stolen photos and stock images
+                  Parody / fan-account labels, VIP pitches, gift-card and crypto asks, move-to-WhatsApp pushes, manager gatekeepers
                 </p>
               </CardContent>
             </Card>
             <Card data-testid="card-feature-activity">
               <CardContent className="pt-6">
                 <Activity className="h-10 w-10 text-primary mb-4" />
-                <h3 className="font-semibold mb-2">Activity Patterns</h3>
+                <h3 className="font-semibold mb-2">Cross-Platform Sweep</h3>
                 <p className="text-sm text-muted-foreground">
-                  Analyze posting frequency, engagement rates, and behavior patterns
+                  The same username checked across Instagram, TikTok, X, Threads, Facebook, YouTube, Reddit, Telegram and more
                 </p>
               </CardContent>
             </Card>
             <Card data-testid="card-feature-age">
               <CardContent className="pt-6">
                 <Clock className="h-10 w-10 text-primary mb-4" />
-                <h3 className="font-semibold mb-2">Account Age</h3>
+                <h3 className="font-semibold mb-2">Account Age & Posts</h3>
                 <p className="text-sm text-muted-foreground">
-                  Check account creation date and profile history
+                  Joined date and post count from the profile — brand-new accounts claiming to be established people get flagged
                 </p>
               </CardContent>
             </Card>
             <Card data-testid="card-feature-connections">
               <CardContent className="pt-6">
                 <Users className="h-10 w-10 text-primary mb-4" />
-                <h3 className="font-semibold mb-2">Connection Analysis</h3>
+                <h3 className="font-semibold mb-2">Follower Ratio</h3>
                 <p className="text-sm text-muted-foreground">
-                  Evaluate follower/following ratios and network authenticity
+                  Followers vs following from the profile figures — bought-follower and follow-back-farm patterns get flagged
                 </p>
               </CardContent>
             </Card>
@@ -276,47 +275,46 @@ export default function Landing() {
           <div className="grid md:grid-cols-2 gap-12 items-center">
             <div>
               <h2 className="text-3xl md:text-4xl font-bold mb-6" data-testid="text-trust-title">
-                Stay Safe Online With Verified Profiles
+                Know Who You're Really Talking To
               </h2>
               <p className="text-muted-foreground mb-6">
-                Whether you're dating online, making business connections, or just want to know 
-                who you're talking to, our verification system helps you make informed decisions.
+                Built by someone who deals with impersonators every day. Catfish Finder checks what can really be checked, labels what can't, and never dresses a guess up as verified.
               </p>
               <ul className="space-y-4">
                 <li className="flex items-start gap-3">
                   <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 shrink-0" />
-                  <span>Detect fake and stolen profile photos instantly</span>
+                  <span>Catch parody and fan accounts hiding in plain sight</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 shrink-0" />
-                  <span>Identify suspicious account behavior patterns</span>
+                  <span>Spot VIP, gift-card, and crypto money pitches in the bio</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 shrink-0" />
-                  <span>Get detailed risk assessments with clear explanations</span>
+                  <span>Every score shows its work — each deduction explained</span>
                 </li>
                 <li className="flex items-start gap-3">
                   <CheckCircle className="h-5 w-5 text-green-500 mt-0.5 shrink-0" />
-                  <span>Protect yourself from romance scams and fraud</span>
+                  <span>Unknowns labeled Not checked — we don't invent numbers</span>
                 </li>
               </ul>
             </div>
             <div className="grid grid-cols-2 gap-4">
               <Card className="p-6 text-center" data-testid="card-stat-verified">
-                <div className="text-4xl font-bold text-primary mb-2">10K+</div>
-                <div className="text-sm text-muted-foreground">Profiles Verified</div>
+                <div className="text-4xl font-bold text-primary mb-2">Free</div>
+                <div className="text-sm text-muted-foreground">First Scan</div>
               </Card>
               <Card className="p-6 text-center" data-testid="card-stat-detected">
-                <div className="text-4xl font-bold text-destructive mb-2">2.3K</div>
-                <div className="text-sm text-muted-foreground">Fakes Detected</div>
+                <div className="text-4xl font-bold text-destructive mb-2">12</div>
+                <div className="text-sm text-muted-foreground">Platforms Swept</div>
               </Card>
               <Card className="p-6 text-center" data-testid="card-stat-accuracy">
-                <div className="text-4xl font-bold text-green-500 mb-2">98%</div>
-                <div className="text-sm text-muted-foreground">Accuracy Rate</div>
+                <div className="text-4xl font-bold text-green-500 mb-2">0</div>
+                <div className="text-sm text-muted-foreground">Invented Numbers</div>
               </Card>
               <Card className="p-6 text-center" data-testid="card-stat-platforms">
-                <div className="text-4xl font-bold text-primary mb-2">8+</div>
-                <div className="text-sm text-muted-foreground">Platforms</div>
+                <div className="text-4xl font-bold text-primary mb-2">100</div>
+                <div className="text-sm text-muted-foreground">Point Score, Work Shown</div>
               </Card>
             </div>
           </div>
@@ -331,7 +329,7 @@ export default function Landing() {
               Supported Platforms
             </h2>
             <p className="text-muted-foreground max-w-2xl mx-auto">
-              Verify profiles across all major social media and dating platforms
+              Check profiles from the platforms impersonators actually use
             </p>
           </div>
           <div className="flex flex-wrap justify-center gap-8 items-center">
@@ -427,8 +425,7 @@ export default function Landing() {
             Ready to Verify a Profile?
           </h2>
           <p className="text-lg opacity-90 mb-8 max-w-2xl mx-auto">
-            Don't take risks with unverified profiles. Get peace of mind with our comprehensive 
-            verification analysis.
+            First scan is free. See the red flags — and exactly how the score was calculated — before you trust anybody.
           </p>
           <a href="/scan">
             <Button 

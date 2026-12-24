@@ -37,16 +37,14 @@ const riskLabels: Record<RiskLevel, string> = {
 
 const statusIcons = {
   verified: <CheckCircle className="h-4 w-4 text-green-500" />,
-  suspicious: <AlertTriangle className="h-4 w-4 text-yellow-500" />,
-  unverified: <XCircle className="h-4 w-4 text-red-500" />,
-  unknown: <HelpCircle className="h-4 w-4 text-muted-foreground" />,
+  warning: <AlertTriangle className="h-4 w-4 text-yellow-500" />,
+  not_checked: <HelpCircle className="h-4 w-4 text-muted-foreground" />,
 };
 
 const statusLabels = {
   verified: "Verified",
-  suspicious: "Suspicious",
-  unverified: "Not Verified",
-  unknown: "Unknown",
+  warning: "Warning",
+  not_checked: "Not checked",
 };
 
 function ResultsSkeleton() {
@@ -200,6 +198,12 @@ export default function Results() {
                   {scan.riskLevel === "high" && <XCircle className="h-3 w-3 mr-1" />}
                   {riskLabels[scan.riskLevel]}
                 </Badge>
+                {scan.confidence && (
+                  <p className="text-xs text-muted-foreground mt-2" data-testid="text-confidence">
+                    Confidence: {scan.confidence} — {scan.checkedCount} of {scan.totalChecks} checks actually ran.
+                    Anything not checked is labeled Not checked, never guessed.
+                  </p>
+                )}
               </div>
               <div className="text-right">
                 <div className="text-sm text-muted-foreground">Verification Score</div>
@@ -273,8 +277,11 @@ export default function Results() {
             <CardHeader className="pb-4">
               <CardTitle className="text-lg flex items-center gap-2">
                 <Activity className="h-5 w-5 text-primary" />
-                Account Metrics
+                Profile Figures
               </CardTitle>
+              <CardDescription>
+                Source: {scan.accountMetrics.source}. Blank means not known — we do not invent numbers.
+              </CardDescription>
             </CardHeader>
             <CardContent className="space-y-4">
               <div className="flex justify-between items-center">
@@ -282,79 +289,66 @@ export default function Results() {
                   <Clock className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm">Account Age</span>
                 </div>
-                <span className="font-medium" data-testid="text-account-age">{scan.accountMetrics.accountAge}</span>
+                <span className="font-medium" data-testid="text-account-age">{scan.accountMetrics.accountAge ?? "Not checked"}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm">Followers</span>
                 </div>
-                <span className="font-medium" data-testid="text-followers">{scan.accountMetrics.followerCount.toLocaleString()}</span>
+                <span className="font-medium" data-testid="text-followers">{scan.accountMetrics.followerCount?.toLocaleString() ?? "Not checked"}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
                   <Users className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm">Following</span>
                 </div>
-                <span className="font-medium" data-testid="text-following">{scan.accountMetrics.followingCount.toLocaleString()}</span>
+                <span className="font-medium" data-testid="text-following">{scan.accountMetrics.followingCount?.toLocaleString() ?? "Not checked"}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
                   <Activity className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm">Posts</span>
                 </div>
-                <span className="font-medium" data-testid="text-posts">{scan.accountMetrics.postCount}</span>
+                <span className="font-medium" data-testid="text-posts">{scan.accountMetrics.postCount ?? "Not checked"}</span>
               </div>
               <div className="flex justify-between items-center">
                 <div className="flex items-center gap-2">
                   <Activity className="h-4 w-4 text-muted-foreground" />
                   <span className="text-sm">Engagement Rate</span>
                 </div>
-                <span className="font-medium" data-testid="text-engagement">{scan.accountMetrics.engagementRate.toFixed(1)}%</span>
+                <span className="font-medium" data-testid="text-engagement">{scan.accountMetrics.engagementRate !== null ? `${scan.accountMetrics.engagementRate.toFixed(1)}%` : "Not checked"}</span>
               </div>
             </CardContent>
           </Card>
 
-          {/* Image Analysis - Only for Standard and Premium tiers */}
-          {scan.imageAnalysis && (
-            <Card data-testid="card-image-analysis">
-              <CardHeader className="pb-4">
-                <CardTitle className="text-lg flex items-center gap-2">
-                  <Camera className="h-5 w-5 text-primary" />
-                  Image Analysis
-                </CardTitle>
-              </CardHeader>
-              <CardContent className="space-y-4">
-                <div className="flex justify-between items-center">
-                  <span className="text-sm">Reverse Image Matches</span>
-                  <Badge 
-                    variant={scan.imageAnalysis.reverseImageMatches > 5 ? "destructive" : "secondary"}
-                    data-testid="badge-image-matches"
-                  >
-                    {scan.imageAnalysis.reverseImageMatches} found
-                  </Badge>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm">Possible Stock Photo</span>
-                  <Badge 
-                    variant={scan.imageAnalysis.possibleStockPhoto ? "destructive" : "secondary"}
-                    data-testid="badge-stock-photo"
-                  >
-                    {scan.imageAnalysis.possibleStockPhoto ? "Yes" : "No"}
-                  </Badge>
-                </div>
-                <div className="flex justify-between items-center">
-                  <span className="text-sm">Face Detected</span>
-                  <Badge 
-                    variant={scan.imageAnalysis.faceDetected ? "secondary" : "outline"}
-                    data-testid="badge-face-detected"
-                  >
-                    {scan.imageAnalysis.faceDetected ? "Yes" : "No"}
-                  </Badge>
-                </div>
-              </CardContent>
-            </Card>
-          )}
+          {/* Image / deep checks — not wired up yet, labeled honestly */}
+          <Card data-testid="card-image-analysis">
+            <CardHeader className="pb-4">
+              <CardTitle className="text-lg flex items-center gap-2">
+                <Camera className="h-5 w-5 text-primary" />
+                Photo & Deep Checks
+              </CardTitle>
+              <CardDescription>
+                Coming later. Until a real photo check is wired up, these say
+                Not checked — we will not invent match counts.
+              </CardDescription>
+            </CardHeader>
+            <CardContent className="space-y-4">
+              <div className="flex justify-between items-center">
+                <span className="text-sm">Reverse Image Matches</span>
+                <Badge variant="outline" data-testid="badge-image-matches">Not checked</Badge>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm">Possible Stock Photo</span>
+                <Badge variant="outline" data-testid="badge-stock-photo">Not checked</Badge>
+              </div>
+              <div className="flex justify-between items-center">
+                <span className="text-sm">Face Detected</span>
+                <Badge variant="outline" data-testid="badge-face-detected">Not checked</Badge>
+              </div>
+            </CardContent>
+          </Card>
         </div>
 
         {/* Data Points */}
@@ -362,7 +356,7 @@ export default function Results() {
           <CardHeader className="pb-4">
             <CardTitle className="text-lg">Verification Data Points</CardTitle>
             <CardDescription>
-              Detailed analysis of profile authenticity indicators
+              Each check labeled Verified, Warning, or Not checked — with where the information came from
             </CardDescription>
           </CardHeader>
           <CardContent>
@@ -380,9 +374,12 @@ export default function Results() {
                       <div className="text-sm text-muted-foreground">{point.description}</div>
                     </div>
                   </div>
-                  <Badge variant="outline" className="shrink-0">
-                    {statusLabels[point.status]}
-                  </Badge>
+                  <div className="flex flex-col items-end gap-1 shrink-0">
+                    <Badge variant="outline">
+                      {statusLabels[point.status]}
+                    </Badge>
+                    <span className="text-[11px] text-muted-foreground">{point.source}</span>
+                  </div>
                 </div>
               ))}
             </div>
@@ -479,12 +476,12 @@ export default function Results() {
                 </Link>
                 <Link href="/#pricing">
                   <Button variant="outline" className="w-full" data-testid="button-trial-plan-standard">
-                    Standard — $9.99/month
+                    Pro — $4.99/month
                   </Button>
                 </Link>
                 <Link href="/#pricing">
                   <Button variant="outline" className="w-full" data-testid="button-trial-plan-premium">
-                    Premium — $19.99/month
+                    Premium — $7.99/month
                   </Button>
                 </Link>
               </div>

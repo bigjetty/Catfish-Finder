@@ -89,7 +89,37 @@ async function checkOne(check: PlatformCheck, username: string): Promise<SweepHi
   }
 }
 
-export async function sweepUsername(username: string): Promise<{
+// Summary wording must never claim "not found" for platforms that
+// blocked the check — unknown is unknown, not absent.
+export function summarizeSweep(base: string, results: SweepHit[]): string {
+  const found = results.filter((r) => r.status === "found");
+  const exactFound = found.filter((r) => r.username === base);
+  const variantFound = found.filter((r) => r.username !== base);
+  const exactUnknown = results.filter((r) => r.username === base && r.status === "unknown");
+  const exactNotFound = results.filter((r) => r.username === base && r.status === "not_found");
+  let summary: string;
+  if (exactFound.length === 0 && exactUnknown.length > 0) {
+    summary = `Username "${base}" was not confirmed on any platform, but ${exactUnknown.length} platform(s) blocked the check (${exactUnknown.map((r) => r.platform).join(", ")}) — unknown is not "not found", so this proves nothing either way. Check those by hand.`;
+  } else if (exactFound.length === 0) {
+    summary = `Username "${base}" was not found on any checked platform (${exactNotFound.length} checked and absent). A name that only exists on the platform they gave you is a red flag.`;
+  } else if (exactFound.length <= 2) {
+    summary = `Username "${base}" found on ${exactFound.length} platform(s): ${exactFound.map((r) => r.platform).join(", ")}. Thin presence — check the photos match.`;
+  } else {
+    summary = `Username "${base}" found on ${exactFound.length} platforms: ${exactFound.map((r) => r.platform).join(", ")}. Consistent presence — still verify the same face is on each.`;
+  }
+  if (exactFound.length > 0 && exactUnknown.length > 0) {
+    summary += ` ${exactUnknown.length} platform(s) blocked the check and are unknown, not "not found".`;
+  }
+  if (variantFound.length > 0) {
+    summary += ` Close variations also exist (${variantFound.map((r) => `${r.username} on ${r.platform}`).join(", ")}) — possible impersonator squats, compare faces.`;
+  }
+  return summary;
+}
+
+export async function sweepUsername(
+  username: string,
+  options?: { exactOnly?: boolean },
+): Promise<{
   username: string;
   variations: string[];
   results: SweepHit[];
@@ -99,26 +129,22 @@ export async function sweepUsername(username: string): Promise<{
   const variations = usernameVariations(username);
   const base = variations[0];
   // Exact username on every platform, plus variations on the big four
-  // where impersonators most often squat close spellings.
+  // where impersonators most often squat close spellings. The scan flow
+  // uses exactOnly to stay fast; the sweep card checks variations too.
   const jobs: Promise<SweepHit>[] = PLATFORMS.map((p) => checkOne(p, base));
-  const bigFour = PLATFORMS.slice(0, 4);
-  for (const variant of variations.slice(1)) {
-    for (const p of bigFour) jobs.push(checkOne(p, variant));
+  if (!options?.exactOnly) {
+    const bigFour = PLATFORMS.slice(0, 4);
+    for (const variant of variations.slice(1)) {
+      for (const p of bigFour) jobs.push(checkOne(p, variant));
+    }
   }
   const results = await Promise.all(jobs);
   const found = results.filter((r) => r.status === "found");
-  const exactFound = found.filter((r) => r.username === base);
-  const variantFound = found.filter((r) => r.username !== base);
-  let summary: string;
-  if (exactFound.length === 0) {
-    summary = `Username "${base}" was not found on any checked platform. A name that only exists on the platform they gave you is a red flag.`;
-  } else if (exactFound.length <= 2) {
-    summary = `Username "${base}" found on ${exactFound.length} platform(s): ${exactFound.map((r) => r.platform).join(", ")}. Thin presence — check the photos match.`;
-  } else {
-    summary = `Username "${base}" found on ${exactFound.length} platforms: ${exactFound.map((r) => r.platform).join(", ")}. Consistent presence — still verify the same face is on each.`;
-  }
-  if (variantFound.length > 0) {
-    summary += ` Close variations also exist (${variantFound.map((r) => `${r.username} on ${r.platform}`).join(", ")}) — possible impersonator squats, compare faces.`;
-  }
-  return { username: base, variations, results, foundCount: found.length, summary };
+  return {
+    username: base,
+    variations,
+    results,
+    foundCount: found.length,
+    summary: summarizeSweep(base, results),
+  };
 }

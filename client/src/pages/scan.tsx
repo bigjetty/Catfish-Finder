@@ -6,6 +6,7 @@ import { useState, useEffect } from "react";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle, CardDescription } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
+import { Textarea } from "@/components/ui/textarea";
 import { Badge } from "@/components/ui/badge";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { Form, FormControl, FormField, FormItem, FormLabel, FormMessage } from "@/components/ui/form";
@@ -284,6 +285,9 @@ export default function Scan() {
       profileUrl: "",
       platform: "instagram",
       tier: defaultTier,
+      displayName: "",
+      bio: "",
+      joinedDate: "",
     },
   });
   
@@ -601,6 +605,101 @@ export default function Scan() {
                     </FormItem>
                   )}
                 />
+
+
+                {/* Optional profile figures — copied from the profile being
+                    checked. Labeled "you entered" on the results; anything
+                    left blank is labeled Not checked, never guessed. */}
+                <div className="rounded-md border border-border p-4 space-y-4">
+                  <div>
+                    <p className="font-medium text-sm">From the profile — optional, makes the check stronger</p>
+                    <p className="text-xs text-muted-foreground">
+                      Copy what the profile shows. We check exactly those figures and label them
+                      "you entered" — we never invent numbers. Leave blank and that check is
+                      labeled Not checked.
+                    </p>
+                  </div>
+                  <FormField
+                    control={form.control}
+                    name="displayName"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Name shown on profile</FormLabel>
+                        <FormControl>
+                          <Input placeholder="e.g. Jennifer Joanna Aniston" {...field} value={field.value ?? ""} data-testid="input-display-name" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <FormField
+                    control={form.control}
+                    name="bio"
+                    render={({ field }) => (
+                      <FormItem>
+                        <FormLabel>Bio text shown on profile</FormLabel>
+                        <FormControl>
+                          <Textarea placeholder="Paste the bio exactly as it reads — parody labels, VIP pitches and money asks get flagged" rows={3} {...field} value={field.value ?? ""} data-testid="input-bio" />
+                        </FormControl>
+                        <FormMessage />
+                      </FormItem>
+                    )}
+                  />
+                  <div className="grid grid-cols-2 gap-3">
+                    <FormField
+                      control={form.control}
+                      name="followers"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Followers shown on profile</FormLabel>
+                          <FormControl>
+                            <Input inputMode="numeric" placeholder="e.g. 1353" {...field} value={field.value ?? ""} onChange={(e) => field.onChange(e.target.value)} data-testid="input-followers" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="following"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Following shown on profile</FormLabel>
+                          <FormControl>
+                            <Input inputMode="numeric" placeholder="e.g. 100" {...field} value={field.value ?? ""} onChange={(e) => field.onChange(e.target.value)} data-testid="input-following" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="posts"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Posts shown on profile</FormLabel>
+                          <FormControl>
+                            <Input inputMode="numeric" placeholder="e.g. 99" {...field} value={field.value ?? ""} onChange={(e) => field.onChange(e.target.value)} data-testid="input-posts" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                    <FormField
+                      control={form.control}
+                      name="joinedDate"
+                      render={({ field }) => (
+                        <FormItem>
+                          <FormLabel>Joined date shown on profile</FormLabel>
+                          <FormControl>
+                            <Input placeholder="e.g. September 2026" {...field} value={field.value ?? ""} data-testid="input-joined" />
+                          </FormControl>
+                          <FormMessage />
+                        </FormItem>
+                      )}
+                    />
+                  </div>
+                </div>
 
                 {/* Usage indicator */}
                 {!isAdmin && !hasPromo && !isTrialMode && usageLoading && (

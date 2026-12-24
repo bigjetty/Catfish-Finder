@@ -1,8 +1,11 @@
-import { type ProfileScan, type InsertScanRequest, type Platform, type DataPoint, type ScoreDeduction, type RiskLevel, type SubscriptionTier, tierConfig, usageLimits, usageRecords, subscriptions } from "@shared/schema";
+import { type ProfileScan, type InsertScanRequest, type SubscriptionTier, usageLimits, usageRecords, subscriptions } from "@shared/schema";
 import { randomUUID } from "crypto";
 import { db } from "./db";
 import { eq } from "drizzle-orm";
 import { getPromoCode } from "./promo";
+import { analyzeProfile, extractUsername } from "./honest-engine";
+import { lookupProfile } from "./profile-lookup";
+import { sweepUsername } from "./username-sweep";
 
 export interface UsageInfo {
   tier: SubscriptionTier;
@@ -38,228 +41,35 @@ export interface IStorage {
   hasActivePromo(userId: string): Promise<{ hasPromo: boolean; code: string | null }>;
 }
 
-function extractUsername(url: string, platform: Platform): string {
-  const raw = (url || '').trim();
-  // Plain username or @handle typed into the form (the common case).
-  if (!raw.includes('://') && !raw.includes('/')) {
-    return raw.replace(/^@/, '') || 'unknown_user';
-  }
-  try {
-    const urlObj = new URL(raw.startsWith('http') ? raw : `https://${raw}`);
-    const pathParts = urlObj.pathname.split('/').filter(Boolean);
-    const first = (pathParts[0] === 'user' || pathParts[0] === 'add') ? pathParts[1] : pathParts[0];
-    return (first || 'unknown_user').replace(/^@/, '');
-  } catch {
-    return raw.replace(/^@/, '') || 'unknown_user';
-  }
+interface UsageRow {
+  dailyCount: number;
+  monthlyCount: number;
+  lastDayReset: string;
+  lastMonthReset: string;
 }
 
-function createSeededRandom(seed: number) {
-  let state = seed;
-  return (max: number): number => {
-    state = (state * 1103515245 + 12345) & 0x7fffffff;
-    return Math.floor((state / 0x7fffffff) * (max + 1));
-  };
+interface SubRow {
+  tier: string;
+  stripeCustomerId: string | null;
+  stripeSubscriptionId: string | null;
+  expiresAt: Date;
 }
 
-function generateMockAnalysis(url: string, platform: Platform, tier: SubscriptionTier, isTrial = false): Omit<ProfileScan, 'id' | 'profileUrl' | 'platform' | 'scannedAt' | 'tier'> {
-  const username = extractUsername(url, platform);
-  const tierData = tierConfig[tier];
-  const includedDataPoints = tierData.dataPointsIncluded;
-  
-  const hash = url.split('').reduce((a, b) => {
-    a = ((a << 5) - a) + b.charCodeAt(0);
-    return a & a;
-  }, 0);
-  
-  const random = createSeededRandom(Math.abs(hash) || 1);
-  
-  const accountAgeMonths = random(60) + 1;
-  const followerCount = random(50000) + 50;
-  const followingCount = random(2000) + 10;
-  const postCount = random(500) + 5;
-  const engagementRate = (random(100) / 10) + 0.5;
-  
-  const followerRatio = followerCount / (followingCount || 1);
-  const isNewAccount = accountAgeMonths < 6;
-  const lowPosts = postCount < 10;
-  const suspiciousRatio = followerRatio < 0.1 || followerRatio > 100;
-  
-  const reverseImageMatches = random(15);
-  const possibleStockPhoto = reverseImageMatches > 8;
-  const faceDetected = random(100) > 20;
-  const possibleAiPhoto = random(100) > 85;
-  const limitedDataPlatform = ['signal','zangi','whatsapp','telegram'].includes(platform);
-  const usernameHasManyNumbers = (username.match(/\d/g) || []).length >= 4;
-  const profileComplete = random(100) > 30;
-  const bioAuthentic = random(100) > 25;
-  const linksVerified = random(100) > 35;
-  const recentActivity = random(100) > 25;
-  const followerQualityGood = random(100) > 30;
-  
-  let score = 100;
-  if (isNewAccount) score -= 20;
-  if (lowPosts) score -= 15;
-  if (suspiciousRatio) score -= 25;
-  if (!faceDetected) score -= 5;
-  if (possibleStockPhoto) score -= 20;
-  if (possibleAiPhoto) score -= 5; // vanity tax, not a catfish verdict (Jesse, Dec 18)
-  if (reverseImageMatches > 8) score -= 15;
-  else if (reverseImageMatches > 3) score -= 5;
-  if (limitedDataPlatform) score -= 15;
-  if (usernameHasManyNumbers) score -= 5;
-  if (!profileComplete) score -= 5;
-  if (!bioAuthentic) score -= 10;
-  if (!linksVerified) score -= 5;
-  if (!recentActivity) score -= 10;
-  if (!followerQualityGood) score -= 10;
-  if (engagementRate < 1) score -= 10;
-  score = Math.max(0, Math.min(100, score));
-
-  // Full scoring breakdown: every profile starts at 100 and points are
-  // deducted for each red flag, so users can see exactly how the score was
-  // calculated and why points were lost.
-  const scoreBreakdown: ScoreDeduction[] = [];
-  if (isNewAccount) scoreBreakdown.push({ label: 'Account created recently', points: -20, detail: `Account is only ${accountAgeMonths} months old` });
-  if (lowPosts) scoreBreakdown.push({ label: 'Very few posts', points: -15, detail: `Only ${postCount} posts - limited activity` });
-  if (suspiciousRatio) scoreBreakdown.push({ label: 'Suspicious follower ratio', points: -25, detail: 'Unusual follower to following ratio' });
-  if (!faceDetected) scoreBreakdown.push({ label: 'No face detected in profile photo', points: -5, detail: 'No clear face visible in the profile photo' });
-  if (possibleStockPhoto) scoreBreakdown.push({ label: 'Possible stock photo', points: -20, detail: 'Profile photo may be a stock or reused image' });
-  if (possibleAiPhoto) scoreBreakdown.push({ label: 'Possible AI-generated photo', points: -5, detail: 'Photo may be AI-enhanced. Many real people use smoothed AI photos to look better, so this is only a small deduction unless other red flags stack up' });
-  if (reverseImageMatches > 8) scoreBreakdown.push({ label: 'Photo found in many places', points: -15, detail: `Reverse image search found ${reverseImageMatches} matches` });
-  else if (reverseImageMatches > 3) scoreBreakdown.push({ label: 'Photo found on multiple platforms', points: -5, detail: `Reverse image search found ${reverseImageMatches} matches` });
-  if (limitedDataPlatform) scoreBreakdown.push({ label: 'Limited public data', points: -15, detail: 'This platform shares little public profile data, so the score is capped' });
-  if (usernameHasManyNumbers) scoreBreakdown.push({ label: 'Username has many numbers', points: -5, detail: 'Random-looking usernames are common on fake profiles' });
-  if (!profileComplete) scoreBreakdown.push({ label: 'Incomplete profile', points: -5, detail: 'Missing bio, location, or links' });
-  if (!bioAuthentic) scoreBreakdown.push({ label: 'Bio looks copied or generic', points: -10, detail: 'Bio content does not look original' });
-  if (!linksVerified) scoreBreakdown.push({ label: 'Links could not be verified', points: -5, detail: 'External links are missing or inactive' });
-  if (!recentActivity) scoreBreakdown.push({ label: 'No recent activity', points: -10, detail: 'No recent posts or activity found' });
-  if (!followerQualityGood) scoreBreakdown.push({ label: 'Low-quality followers', points: -10, detail: 'Many followers look inactive or fake' });
-  if (engagementRate < 1) scoreBreakdown.push({ label: 'Very low engagement', points: -10, detail: 'Posts get unusually little engagement' });
-  
-  let riskLevel: RiskLevel = 'low';
-  if (score < 50) riskLevel = 'high';
-  else if (score < 75) riskLevel = 'medium';
-  
-  const allDataPoints: DataPoint[] = [
-    {
-      name: 'Profile Photo',
-      status: 'verified',
-      description: reverseImageMatches > 3 
-        ? `Profile found on ${reverseImageMatches} platforms - consistent online presence` 
-        : 'Profile photo analyzed',
-      weight: 25,
-    },
-    {
-      name: 'Account Age',
-      status: isNewAccount ? 'suspicious' : 'verified',
-      description: isNewAccount 
-        ? `Account is only ${accountAgeMonths} months old` 
-        : `Account has been active for ${accountAgeMonths} months`,
-      weight: 20,
-    },
-    {
-      name: 'Follower Ratio',
-      status: suspiciousRatio ? 'suspicious' : 'verified',
-      description: suspiciousRatio 
-        ? 'Unusual follower to following ratio' 
-        : 'Normal follower to following ratio',
-      weight: 15,
-    },
-    {
-      name: 'Posting Activity',
-      status: lowPosts ? 'suspicious' : 'verified',
-      description: lowPosts 
-        ? `Only ${postCount} posts - limited activity` 
-        : `${postCount} posts with regular activity`,
-      weight: 15,
-    },
-    {
-      name: 'Engagement Rate',
-      status: engagementRate < 1 ? 'suspicious' : 'verified',
-      description: engagementRate < 1 
-        ? 'Very low engagement on posts' 
-        : `${engagementRate.toFixed(1)}% engagement rate`,
-      weight: 15,
-    },
-    {
-      name: 'Profile Completeness',
-      status: profileComplete ? 'verified' : 'suspicious',
-      description: profileComplete ? 'Bio, location, and links provided' : 'Profile is missing details',
-      weight: 10,
-    },
-    {
-      name: 'Bio Analysis',
-      status: bioAuthentic ? 'verified' : 'suspicious',
-      description: bioAuthentic ? 'Bio content appears authentic' : 'Bio looks copied or generic',
-      weight: 10,
-    },
-    {
-      name: 'Link Verification',
-      status: linksVerified ? 'verified' : 'suspicious',
-      description: linksVerified ? 'External links verified and active' : 'Links missing or inactive',
-      weight: 10,
-    },
-    { name: 'Photo Authenticity', status: (possibleStockPhoto || possibleAiPhoto) ? 'suspicious' : 'verified', description: possibleAiPhoto ? 'Photo may be AI-generated' : possibleStockPhoto ? 'Photo may be stock or reused' : 'Photo looks original', weight: 20 },
-    { name: 'Reverse Image Search', status: reverseImageMatches > 8 ? 'suspicious' : 'verified', description: `${reverseImageMatches} reverse image matches found`, weight: 15 },
-    { name: 'Username Pattern', status: usernameHasManyNumbers ? 'suspicious' : 'verified', description: usernameHasManyNumbers ? 'Username contains many numbers' : 'Username looks natural', weight: 5 },
-    { name: 'Recent Activity', status: recentActivity ? 'verified' : 'suspicious', description: recentActivity ? 'Recent activity found' : 'No recent activity found', weight: 10 },
-    { name: 'Follower Quality', status: followerQualityGood ? 'verified' : 'suspicious', description: followerQualityGood ? 'Followers look real and active' : 'Many followers look inactive or fake', weight: 10 },
-  ];
-  
-  const dataPoints = allDataPoints.filter(dp => includedDataPoints.includes(dp.name));
-  
-  const redFlags: string[] = [];
-  const greenFlags: string[] = [];
-  
-  if (tier !== 'basic' || isTrial) {
-    if (isNewAccount) redFlags.push('Account was created recently');
-    if (lowPosts) redFlags.push('Very few posts for the account age');
-    if (suspiciousRatio) redFlags.push('Suspicious follower to following ratio');
-    if (engagementRate < 1) redFlags.push('Engagement rate is unusually low');
-    if (possibleStockPhoto) redFlags.push('Profile photo may be a stock or reused image');
-    if (possibleAiPhoto) redFlags.push('Profile photo may be AI-generated');
-    if (reverseImageMatches > 8) redFlags.push('Profile photo found in many places online');
-    
-    if (!isNewAccount) greenFlags.push('Account has been active for a significant time');
-    if (!lowPosts) greenFlags.push('Regular posting activity detected');
-    if (!suspiciousRatio) greenFlags.push('Healthy follower to following ratio');
-    if (engagementRate >= 2) greenFlags.push('Good engagement from followers');
-    if (faceDetected) greenFlags.push('Clear face visible in profile photo');
-    if (reverseImageMatches > 3) greenFlags.push('Profile photo found on multiple platforms');
-  }
-  
-  const includeImageAnalysis = tier === 'standard' || tier === 'premium';
-  
-  return {
-    username,
-    verificationScore: score,
-    scoreBreakdown,
-    riskLevel,
-    dataPoints,
-    imageAnalysis: includeImageAnalysis ? {
-      reverseImageMatches,
-      possibleStockPhoto,
-      possibleAiPhoto,
-      faceDetected,
-    } : null,
-    accountMetrics: {
-      accountAge: `${accountAgeMonths} months`,
-      followerCount,
-      followingCount,
-      postCount,
-      engagementRate,
-    },
-    redFlags,
-    greenFlags,
-  };
-}
+// When DATABASE_URL is not set (local development / rebuild testing),
+// usage + subscription markers live in memory so the app still runs
+// end to end. On Render DATABASE_URL is set and Postgres is used,
+// exactly as before.
+const dbEnabled = !!process.env.DATABASE_URL;
 
 export class MemStorage implements IStorage {
   private scans: Map<string, ProfileScan>;
+  private memUsage: Map<string, UsageRow>;
+  private memSubs: Map<string, SubRow>;
 
   constructor() {
     this.scans = new Map();
+    this.memUsage = new Map();
+    this.memSubs = new Map();
   }
 
   private getTodayKey(): string {
@@ -271,15 +81,25 @@ export class MemStorage implements IStorage {
     return `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
   }
 
-  private async getOrCreateUsageRecord(userId: string): Promise<{ dailyCount: number; monthlyCount: number; lastDayReset: string; lastMonthReset: string }> {
+  private async getOrCreateUsageRecord(userId: string): Promise<UsageRow> {
     const today = this.getTodayKey();
     const month = this.getMonthKey();
 
-    // Try to get existing record from database
+    if (!dbEnabled) {
+      let record = this.memUsage.get(userId);
+      if (!record) {
+        record = { dailyCount: 0, monthlyCount: 0, lastDayReset: today, lastMonthReset: month };
+        this.memUsage.set(userId, record);
+        return record;
+      }
+      if (record.lastDayReset !== today) { record.dailyCount = 0; record.lastDayReset = today; }
+      if (record.lastMonthReset !== month) { record.monthlyCount = 0; record.lastMonthReset = month; }
+      return record;
+    }
+
     const existing = await db.select().from(usageRecords).where(eq(usageRecords.id, userId)).limit(1);
-    
+
     if (existing.length === 0) {
-      // Create new record
       const newRecord = {
         id: userId,
         dailyCount: 0,
@@ -294,13 +114,11 @@ export class MemStorage implements IStorage {
     let record = existing[0];
     let needsUpdate = false;
 
-    // Reset daily count if it's a new day
     if (record.lastDayReset !== today) {
       record = { ...record, dailyCount: 0, lastDayReset: today };
       needsUpdate = true;
     }
 
-    // Reset monthly count if it's a new month
     if (record.lastMonthReset !== month) {
       record = { ...record, monthlyCount: 0, lastMonthReset: month };
       needsUpdate = true;
@@ -313,6 +131,32 @@ export class MemStorage implements IStorage {
     }
 
     return record;
+  }
+
+  private async getSubRow(userId: string): Promise<SubRow | null> {
+    if (!dbEnabled) return this.memSubs.get(userId) ?? null;
+    const result = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
+    if (result.length === 0) return null;
+    const row = result[0];
+    return {
+      tier: row.tier,
+      stripeCustomerId: row.stripeCustomerId,
+      stripeSubscriptionId: row.stripeSubscriptionId,
+      expiresAt: row.expiresAt,
+    };
+  }
+
+  private async upsertSubRow(userId: string, values: SubRow): Promise<void> {
+    if (!dbEnabled) {
+      this.memSubs.set(userId, values);
+      return;
+    }
+    const existing = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
+    if (existing.length > 0) {
+      await db.update(subscriptions).set(values).where(eq(subscriptions.id, userId));
+    } else {
+      await db.insert(subscriptions).values({ id: userId, ...values });
+    }
   }
 
   async getUsage(userId: string, tier: SubscriptionTier): Promise<UsageInfo> {
@@ -352,27 +196,30 @@ export class MemStorage implements IStorage {
   async checkAndIncrementUsage(userId: string, tier: SubscriptionTier): Promise<{ allowed: boolean; usage: UsageInfo }> {
     // Enforce tier from subscription record, not from caller (prevents tier escalation)
     const subscription = await this.getSubscription(userId);
-    const enforcedTier: SubscriptionTier = subscription?.isActive 
-      ? (subscription.tier as SubscriptionTier) 
+    const enforcedTier: SubscriptionTier = subscription?.isActive
+      ? (subscription.tier as SubscriptionTier)
       : 'basic';
-    
+
     const usage = await this.getUsage(userId, enforcedTier);
-    
+
     if (!usage.canScan) {
       return { allowed: false, usage };
     }
 
-    // Increment usage in database
     const record = await this.getOrCreateUsageRecord(userId);
-    await db.update(usageRecords)
-      .set({ 
-        dailyCount: record.dailyCount + 1, 
-        monthlyCount: record.monthlyCount + 1,
-        updatedAt: new Date(),
-      })
-      .where(eq(usageRecords.id, userId));
+    if (!dbEnabled) {
+      record.dailyCount += 1;
+      record.monthlyCount += 1;
+    } else {
+      await db.update(usageRecords)
+        .set({
+          dailyCount: record.dailyCount + 1,
+          monthlyCount: record.monthlyCount + 1,
+          updatedAt: new Date(),
+        })
+        .where(eq(usageRecords.id, userId));
+    }
 
-    // Return updated usage with enforced tier
     const updatedUsage = await this.getUsage(userId, enforcedTier);
     return { allowed: true, usage: updatedUsage };
   }
@@ -380,17 +227,68 @@ export class MemStorage implements IStorage {
   async createScan(request: InsertScanRequest, userId: string, options?: { isTrial?: boolean }): Promise<ProfileScan> {
     const id = randomUUID();
     const tier = request.tier || 'basic';
-    const analysis = generateMockAnalysis(request.profileUrl, request.platform, tier, options?.isTrial ?? false);
-    
+    const username = extractUsername(request.profileUrl);
+
+    // Real profile lookup first (X API when X_BEARER_TOKEN is set):
+    // figures exactly as the profile shows them. When no lookup is
+    // available, fall back to figures the user entered from the
+    // profile, labeled "you entered". Never invented either way.
+    const lookedUp = await lookupProfile(request.platform, username).catch(() => null);
+
+    const entered = {
+      followers: lookedUp?.followers ?? request.followers,
+      following: lookedUp?.following ?? request.following,
+      posts: lookedUp?.posts ?? request.posts,
+      joinedDate: lookedUp?.joinedDate ?? request.joinedDate,
+    };
+    const statsSource = lookedUp ? lookedUp.source : "you entered";
+    const bio = lookedUp?.bio ?? request.bio;
+    const bioSource = lookedUp?.bio ? lookedUp.source : "bio you pasted";
+    const displayName = lookedUp?.displayName ?? request.displayName;
+
+    // Cross-platform username sweep (real HTTP checks, exact username).
+    // Blocked platforms come back "unknown" and are labeled that way.
+    let sweepResults;
+    if (username && /^[A-Za-z0-9._]{2,30}$/.test(username)) {
+      try {
+        const sweep = await sweepUsername(username, { exactOnly: true });
+        sweepResults = sweep.results;
+      } catch {
+        sweepResults = undefined;
+      }
+    }
+
+    const analysis = analyzeProfile({
+      profileUrlOrUsername: request.profileUrl,
+      platform: request.platform,
+      displayName,
+      bio,
+      entered,
+      statsSource,
+      bioSource,
+      sweepResults,
+    });
+
     const scan: ProfileScan = {
       id,
       profileUrl: request.profileUrl,
       platform: request.platform,
       tier,
       scannedAt: new Date(),
-      ...analysis,
+      username: analysis.username || username || "unknown_user",
+      verificationScore: analysis.verificationScore,
+      scoreBreakdown: analysis.scoreBreakdown,
+      riskLevel: analysis.riskLevel,
+      confidence: analysis.confidence,
+      checkedCount: analysis.checkedCount,
+      totalChecks: analysis.totalChecks,
+      dataPoints: analysis.dataPoints,
+      imageAnalysis: analysis.imageAnalysis,
+      accountMetrics: analysis.accountMetrics,
+      redFlags: analysis.redFlags,
+      greenFlags: analysis.greenFlags,
     };
-    
+
     this.scans.set(id, scan);
     return scan;
   }
@@ -406,45 +304,18 @@ export class MemStorage implements IStorage {
   async saveSubscription(userId: string, tier: string, stripeCustomerId: string | null, stripeSubscriptionId: string | null): Promise<void> {
     const expiresAt = new Date();
     expiresAt.setDate(expiresAt.getDate() + 30);
-
-    const existing = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
-    
-    if (existing.length > 0) {
-      await db.update(subscriptions)
-        .set({ 
-          tier, 
-          stripeCustomerId, 
-          stripeSubscriptionId, 
-          expiresAt,
-        })
-        .where(eq(subscriptions.id, userId));
-    } else {
-      await db.insert(subscriptions).values({
-        id: userId,
-        tier,
-        stripeCustomerId,
-        stripeSubscriptionId,
-        expiresAt,
-      });
-    }
+    await this.upsertSubRow(userId, { tier, stripeCustomerId, stripeSubscriptionId, expiresAt });
   }
 
   async getSubscription(userId: string): Promise<SubscriptionInfo | null> {
-    const result = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
-    
-    if (result.length === 0) {
-      return null;
-    }
-
-    const sub = result[0];
-    const isActive = sub.expiresAt > new Date();
-
+    const row = await this.getSubRow(userId);
+    if (!row) return null;
     return {
-      tier: sub.tier,
-      stripeCustomerId: sub.stripeCustomerId,
-      stripeSubscriptionId: sub.stripeSubscriptionId,
-      expiresAt: sub.expiresAt,
-      isActive,
+      tier: row.tier,
+      stripeCustomerId: row.stripeCustomerId,
+      stripeSubscriptionId: row.stripeSubscriptionId,
+      expiresAt: row.expiresAt,
+      isActive: row.expiresAt > new Date(),
     };
   }
 
@@ -459,32 +330,18 @@ export class MemStorage implements IStorage {
   // If the visitor later subscribes, saveSubscription upserts this same row
   // into a real paid subscription.
   async isTrialUsed(userId: string): Promise<boolean> {
-    const result = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
-    return result.length > 0 && result[0].tier === 'trial';
+    const row = await this.getSubRow(userId);
+    return row !== null && row.tier === 'trial';
   }
 
   async markTrialUsed(userId: string): Promise<void> {
     const expiredAt = new Date(Date.now() - 24 * 60 * 60 * 1000);
-    const existing = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
-
-    if (existing.length > 0) {
-      await db.update(subscriptions)
-        .set({
-          tier: 'trial',
-          stripeCustomerId: null,
-          stripeSubscriptionId: 'free_trial',
-          expiresAt: expiredAt,
-        })
-        .where(eq(subscriptions.id, userId));
-    } else {
-      await db.insert(subscriptions).values({
-        id: userId,
-        tier: 'trial',
-        stripeCustomerId: null,
-        stripeSubscriptionId: 'free_trial',
-        expiresAt: expiredAt,
-      });
-    }
+    await this.upsertSubRow(userId, {
+      tier: 'trial',
+      stripeCustomerId: null,
+      stripeSubscriptionId: 'free_trial',
+      expiresAt: expiredAt,
+    });
   }
 
   // Promo codes grant free scans. A redemption is recorded as a marker row
@@ -495,10 +352,11 @@ export class MemStorage implements IStorage {
   // /api/subscription/status excludes promo rows. If the visitor later buys
   // a real subscription, saveSubscription upserts this same row into the
   // paid plan (the promo marker is replaced).
+  // NOTE (Dec 24, 2026): promo behavior/value untouched in the honest
+  // rebuild, per Jesse's Dec 23 decision to leave it as-is.
   async hasActivePromo(userId: string): Promise<{ hasPromo: boolean; code: string | null }> {
-    const result = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
-    if (result.length === 0) return { hasPromo: false, code: null };
-    const row = result[0];
+    const row = await this.getSubRow(userId);
+    if (!row) return { hasPromo: false, code: null };
     if (row.tier !== 'promo' || row.expiresAt <= new Date()) return { hasPromo: false, code: null };
     const code = (row.stripeSubscriptionId || '').replace(/^promo_/, '') || null;
     return { hasPromo: true, code };
@@ -510,35 +368,28 @@ export class MemStorage implements IStorage {
       return { ok: false, message: "That code is not recognized. Please check and try again." };
     }
 
-    const existing = await db.select().from(subscriptions).where(eq(subscriptions.id, userId)).limit(1);
-    if (existing.length > 0) {
-      const row = existing[0];
+    const existing = await this.getSubRow(userId);
+    if (existing) {
       // Never overwrite a real paid subscription with a promo marker.
-      const isPaid = row.tier !== 'trial' && row.tier !== 'promo' && row.expiresAt > new Date();
+      const isPaid = existing.tier !== 'trial' && existing.tier !== 'promo' && existing.expiresAt > new Date();
       if (isPaid) {
         return { ok: true, code: promo.code, message: "You already have an active subscription, so you're all set." };
       }
-      if (row.tier === 'promo') {
+      if (existing.tier === 'promo') {
         return { ok: true, code: promo.code, message: "Promo code applied — free scans unlocked." };
       }
     }
 
     const farFuture = new Date();
     farFuture.setFullYear(farFuture.getFullYear() + 10);
-    const values = {
+    await this.upsertSubRow(userId, {
       tier: 'promo',
       stripeCustomerId: null,
       stripeSubscriptionId: `promo_${promo.code}`,
       expiresAt: farFuture,
-    };
-    if (existing.length > 0) {
-      await db.update(subscriptions).set(values).where(eq(subscriptions.id, userId));
-    } else {
-      await db.insert(subscriptions).values({ id: userId, ...values });
-    }
+    });
     return { ok: true, code: promo.code, message: "Promo code applied — free scans unlocked." };
   }
 }
 
 export const storage = new MemStorage();
-

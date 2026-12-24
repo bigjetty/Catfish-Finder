@@ -12,6 +12,7 @@ export const db = drizzle(pool);
 // have been created, which made every database-backed endpoint fail —
 // promo code redemption, trial tracking, and subscriptions.
 export async function ensureTables(): Promise<void> {
+  if (!process.env.DATABASE_URL) return; // local dev: in-memory fallback
   await pool.query(`
     CREATE TABLE IF NOT EXISTS usage_records (
       id text PRIMARY KEY,

@@ -57,46 +57,42 @@ export const tierConfig: Record<SubscriptionTier, {
     name: "Basic",
     price: 2.99,
     priceLabel: "$2.99/month",
-    description: "Essential verification for casual users",
+    description: "Essential checks for casual users",
     features: [
-      "Profile photo analysis",
-      "Account age check",
-      "Basic follower ratio",
+      "Bio red-flag scan (parody, VIP, money asks)",
+      "Username pattern check",
+      "Account age, follower ratio & posts from profile figures",
+      "Score breakdown — every deduction shown",
       "3 scans per day",
     ],
-    dataPointsIncluded: ["Profile Photo", "Photo Authenticity", "Account Age", "Follower Ratio", "Username Pattern"],
+    dataPointsIncluded: ["Username & platform", "Bio red-flag phrases", "Username pattern", "Account age", "Follower ratio", "Posting activity", "Cross-platform username"],
   },
   standard: {
     name: "Pro",
     price: 4.99,
     priceLabel: "$4.99/month",
-    description: "Comprehensive analysis for regular users",
+    description: "More scans, same honest checks",
     features: [
       "Everything in Basic",
-      "Posting activity analysis",
-      "Engagement rate check",
-      "Image reverse search",
-      "Red & green flags",
+      "Cross-platform username sweep",
+      "Red & green flags with sources labeled",
+      "Unknowns labeled \u2014 never guessed",
       "100 scans per month",
     ],
-    dataPointsIncluded: ["Profile Photo", "Photo Authenticity", "Reverse Image Search", "Account Age", "Follower Ratio", "Posting Activity", "Engagement Rate", "Profile Completeness", "Username Pattern", "Recent Activity"],
+    dataPointsIncluded: ["Username & platform", "Bio red-flag phrases", "Username pattern", "Account age", "Follower ratio", "Posting activity", "Cross-platform username"],
   },
   premium: {
     name: "Premium",
     price: 7.99,
     priceLabel: "$7.99/month",
-    description: "Full protection for power users",
+    description: "Most scans for power users",
     features: [
       "Everything in Pro",
-      "Deep image analysis",
-      "Stock photo detection",
-      "Face detection",
       "Detailed risk assessment",
-      "Priority support",
       "200 scans per month",
-      "Bulk Follower Scan (Coming Soon)",
+      "Deep photo checks coming later \u2014 not included yet",
     ],
-    dataPointsIncluded: ["Profile Photo", "Photo Authenticity", "Reverse Image Search", "Account Age", "Follower Ratio", "Posting Activity", "Engagement Rate", "Profile Completeness", "Bio Analysis", "Link Verification", "Username Pattern", "Recent Activity", "Follower Quality"],
+    dataPointsIncluded: ["Username & platform", "Bio red-flag phrases", "Username pattern", "Account age", "Follower ratio", "Posting activity", "Cross-platform username"],
   },
 };
 
@@ -124,9 +120,17 @@ export type RiskLevel = "low" | "medium" | "high";
 // Individual data point for profile analysis
 export interface DataPoint {
   name: string;
-  status: "verified" | "suspicious" | "unverified" | "unknown";
+  // Honest statuses only: a check either really ran and passed
+  // ("verified"), really ran and found a problem ("warning"), or did
+  // not run ("not_checked"). Unknowns are never "verified".
+  status: "verified" | "warning" | "not_checked";
   description: string;
-  weight: number;
+  // Where the information came from, shown to the user:
+  // "real check" | "you entered" | "bio you pasted" |
+  // "X API \u2014 real profile data" | "not checked"
+  source: string;
+  points: number;
+  weight?: number;
 }
 
 // One line of the score breakdown: how many points a signal cost
@@ -154,22 +158,49 @@ export interface ProfileScan {
     possibleAiPhoto?: boolean;
     faceDetected: boolean;
   } | null;
+  confidence?: "low" | "medium" | "high";
+  checkedCount?: number;
+  totalChecks?: number;
+  // Only real figures: pulled from the platform API when available, or
+  // entered by the user from the profile and labeled as such. Null =
+  // not known, never invented.
   accountMetrics: {
-    accountAge: string;
-    followerCount: number;
-    followingCount: number;
-    postCount: number;
-    engagementRate: number;
+    source: string;
+    accountAge: string | null;
+    accountAgeMonths: number | null;
+    joinedDate: string | null;
+    followerCount: number | null;
+    followingCount: number | null;
+    postCount: number | null;
+    engagementRate: number | null;
   };
   redFlags: string[];
   greenFlags: string[];
 }
 
 // Insert schema for creating a new scan request
+// Optional profile figures the user copies from the profile they are
+// looking at. Accepts numbers or numeric strings from the form; empty
+// means "not entered" and the check is labeled Not checked.
+const optionalCount = z
+  .union([z.number(), z.string()])
+  .optional()
+  .transform((v) => {
+    if (v === undefined || v === "") return undefined;
+    const n = typeof v === "number" ? v : Number(String(v).replace(/[,\s]/g, ""));
+    return Number.isFinite(n) && n >= 0 ? Math.floor(n) : undefined;
+  });
+
 export const insertScanRequestSchema = z.object({
   profileUrl: z.string().min(1, "Please enter a username"),
   platform: z.enum(platforms),
   tier: z.enum(subscriptionTiers).default("basic"),
+  displayName: z.string().max(200).optional(),
+  bio: z.string().max(4000).optional(),
+  followers: optionalCount,
+  following: optionalCount,
+  posts: optionalCount,
+  joinedDate: z.string().max(40).optional(),
 });
 
 export type InsertScanRequest = z.infer<typeof insertScanRequestSchema>;
