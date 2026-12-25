@@ -34,7 +34,7 @@ export interface LookedUpProfile {
 
 export async function lookupXProfile(username: string): Promise<LookedUpProfile | null> {
   const rawToken = process.env.X_BEARER_TOKEN;
-  const token = rawToken?.trim().replace(/^Bearer\s+/i, "").replace(/^"|"$/g, "");
+  const token = rawToken?.replace(/\s+/g, "").replace(/^Bearer/i, "").replace(/^"|"$/g, "");
   if (!token || !username) return null;
   try {
     const controller = new AbortController();
@@ -83,9 +83,9 @@ export async function lookupProfile(
 
 // Safe diagnostic: reports whether a token is configured and what HTTP
 // status X returns, never the token itself.
-export async function diagnoseXLookup(username: string): Promise<{ tokenConfigured: boolean; httpStatus: number | null; ok: boolean }> {
+export async function diagnoseXLookup(username: string): Promise<{ tokenConfigured: boolean; httpStatus: number | null; ok: boolean; error?: string }> {
   const rawToken = process.env.X_BEARER_TOKEN;
-  const token = rawToken?.trim().replace(/^Bearer\s+/i, "").replace(/^"|"$/g, "");
+  const token = rawToken?.replace(/\s+/g, "").replace(/^Bearer/i, "").replace(/^"|"$/g, "");
   if (!token) return { tokenConfigured: false, httpStatus: null, ok: false };
   try {
     const res = await fetch(
@@ -93,7 +93,8 @@ export async function diagnoseXLookup(username: string): Promise<{ tokenConfigur
       { headers: { Authorization: `Bearer ${token}` } },
     );
     return { tokenConfigured: true, httpStatus: res.status, ok: res.ok };
-  } catch {
-    return { tokenConfigured: true, httpStatus: null, ok: false };
+  } catch (err: any) {
+    const cause = err?.cause?.code || err?.cause?.message || "";
+    return { tokenConfigured: true, httpStatus: null, ok: false, error: `${err?.name || "Error"}: ${err?.message || "fetch failed"} ${cause}`.trim() };
   }
 }
