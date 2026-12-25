@@ -4,6 +4,7 @@ import { storage } from "./storage";
 import { insertScanRequestSchema, subscriptionTiers, type SubscriptionTier } from "@shared/schema";
 import { z } from "zod";
 import { db } from "./db";
+import { diagnoseXLookup } from "./profile-lookup";
 import { sql } from "drizzle-orm";
 // PayPal functions are imported lazily to prevent crash if credentials are not set
 let paypalModule: typeof import("./paypal") | null = null;
@@ -39,6 +40,12 @@ export async function registerRoutes(
     } catch (error) {
       res.status(500).json({ message: "Failed to get usage" });
     }
+  });
+
+  // Safe X lookup diagnostic (no token exposed)
+  app.get("/api/lookup-status", async (_req, res) => {
+    const result = await diagnoseXLookup("JenniferJobt");
+    res.json(result);
   });
 
   app.post("/api/scan", async (req, res) => {

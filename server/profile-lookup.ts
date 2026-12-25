@@ -33,7 +33,8 @@ export interface LookedUpProfile {
 }
 
 export async function lookupXProfile(username: string): Promise<LookedUpProfile | null> {
-  const token = process.env.X_BEARER_TOKEN;
+  const rawToken = process.env.X_BEARER_TOKEN;
+  const token = rawToken?.trim().replace(/^Bearer\s+/i, "").replace(/^"|"$/g, "");
   if (!token || !username) return null;
   try {
     const controller = new AbortController();
@@ -46,7 +47,10 @@ export async function lookupXProfile(username: string): Promise<LookedUpProfile 
       headers: { Authorization: `Bearer ${token}` },
     });
     clearTimeout(timer);
-    if (!res.ok) return null; // 404 = no such user; 401/403/429 = key/limit problem. Either way: no invented data.
+    if (!res.ok) {
+      console.warn(`X profile lookup failed: HTTP ${res.status} for @${username}`);
+      return null; // 404 = no such user; 401/403/429 = key/limit problem. Either way: no invented data.
+    }
     const body: any = await res.json().catch(() => null);
     const d = body?.data;
     if (!d) return null;
@@ -75,4 +79,21 @@ export async function lookupProfile(
   if (!username) return null;
   if (platform === "twitter") return lookupXProfile(username);
   return null;
+}
+
+// Safe diagnostic: reports whether a token is configured and what HTTP
+// status X returns, never the token itself.
+export async function diagnoseXLookup(username: string): Promise<{ tokenConfigured: boolean; httpStatus: number | null; ok: boolean }> {
+  const rawToken = process.env.X_BEARER_TOKEN;
+  const token = rawToken?.trim().replace(/^Bearer\s+/i, "").replace(/^"|"$/g, "");
+  if (!token) return { tokenConfigured: false, httpStatus: null, ok: false };
+  try {
+    const res = await fetch(
+      `https://api.x.com/2/users/by/username/${encodeURIComponent(username)}?user.fields=public_metrics`,
+      { headers: { Authorization: `Bearer ${token}` } },
+    );
+    return { tokenConfigured: true, httpStatus: res.status, ok: res.ok };
+  } catch {
+    return { tokenConfigured: true, httpStatus: null, ok: false };
+  }
 }
