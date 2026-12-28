@@ -23,10 +23,12 @@ import {
   Search
 } from "lucide-react";
 
-const riskColors: Record<RiskLevel, { bg: string; text: string; border: string }> = {
-  low: { bg: "bg-white/5", text: "text-zinc-100", border: "border-white/25" },
-  medium: { bg: "bg-red-500/10", text: "text-red-300", border: "border-red-500/30" },
-  high: { bg: "bg-red-600/20", text: "text-red-400", border: "border-red-500/50" },
+// Jesse Dec 28: score bands get real color — 65+ green (good),
+// 41-64 yellow (caution), 40 or lower red (high risk).
+const riskColors: Record<RiskLevel, { bg: string; text: string; border: string; ring: string }> = {
+  low: { bg: "bg-green-500/15", text: "text-green-400", border: "border-green-500", ring: "shadow-[0_0_24px_rgba(34,197,94,0.45)]" },
+  medium: { bg: "bg-yellow-400/10", text: "text-yellow-300", border: "border-yellow-400", ring: "shadow-[0_0_24px_rgba(250,204,21,0.35)]" },
+  high: { bg: "bg-red-600/20", text: "text-red-400", border: "border-red-500", ring: "shadow-[0_0_24px_rgba(239,68,68,0.45)]" },
 };
 
 const riskLabels: Record<RiskLevel, string> = {
@@ -36,8 +38,8 @@ const riskLabels: Record<RiskLevel, string> = {
 };
 
 const statusIcons = {
-  verified: <CheckCircle className="h-4 w-4 text-zinc-100" />,
-  warning: <AlertTriangle className="h-4 w-4 text-red-400" />,
+  verified: <CheckCircle className="h-4 w-4 text-green-400" />,
+  warning: <AlertTriangle className="h-4 w-4 text-yellow-300" />,
   not_checked: <HelpCircle className="h-4 w-4 text-muted-foreground" />,
 };
 
@@ -174,7 +176,7 @@ export default function Results() {
         <Card className="mb-6" data-testid="card-main-result">
           <CardContent className="pt-6">
             <div className="flex flex-col md:flex-row md:items-center gap-6">
-              <div className={`w-24 h-24 rounded-full ${risk.bg} ${risk.border} border-2 flex items-center justify-center shrink-0`}>
+              <div className={`w-24 h-24 rounded-full ${risk.bg} ${risk.border} ${risk.ring} border-4 flex items-center justify-center shrink-0`}>
                 <span className={`text-3xl font-bold ${risk.text}`}>
                   {scan.verificationScore}
                 </span>
@@ -221,11 +223,11 @@ export default function Results() {
                     value={scan.verificationScore} 
                     className="h-3 mt-2"
                     indicatorClassName={
-                      scan.verificationScore <= 40 
-                        ? "bg-red-500" 
-                        : scan.verificationScore <= 60 
-                          ? "bg-red-400" 
-                          : "bg-zinc-100"
+                      scan.verificationScore <= 40
+                        ? "bg-red-500"
+                        : scan.verificationScore < 65
+                          ? "bg-yellow-400"
+                          : "bg-green-500"
                     }
                     data-testid="progress-score"
                   />
@@ -256,7 +258,7 @@ export default function Results() {
                 {scan.scoreBreakdown.length === 0 && (
                   <div className="flex justify-between items-center p-3 rounded-md bg-white/5 border border-white/25">
                     <span className="font-medium">No deductions — no red flags found</span>
-                    <span className="font-bold text-zinc-100">0 points lost</span>
+                    <span className="font-bold text-green-400">0 points lost</span>
                   </div>
                 )}
                 {scan.scoreBreakdown.map((deduction, index) => (
@@ -426,7 +428,7 @@ export default function Results() {
           {scan.greenFlags.length > 0 && (
             <Card data-testid="card-positive-signs">
               <CardHeader className="pb-4">
-                <CardTitle className="text-lg flex items-center gap-2 text-zinc-100">
+                <CardTitle className="text-lg flex items-center gap-2 text-green-400">
                   <ThumbsUp className="h-5 w-5" />
                   Positive Signs ({scan.greenFlags.length})
                 </CardTitle>
@@ -439,7 +441,7 @@ export default function Results() {
                       className="flex items-start gap-2 text-sm"
                       data-testid={`text-positive-sign-${index}`}
                     >
-                      <CheckCircle className="h-4 w-4 text-zinc-100 shrink-0 mt-0.5" />
+                      <CheckCircle className="h-4 w-4 text-green-400 shrink-0 mt-0.5" />
                       <span>{flag}</span>
                     </li>
                   ))}

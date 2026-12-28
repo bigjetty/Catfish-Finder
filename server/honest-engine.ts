@@ -367,7 +367,8 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
   const checkedCount = checks.filter((c) => c.status !== "not_checked").length;
   const confidence = scoreCap <= 60 ? "low" : checkedCount >= 7 ? "high" : checkedCount >= 5 ? "medium" : "low";
   const parody = checks.some((c) => c.name.startsWith("Bio says parody"));
-  const riskLevel: RiskLevel = parody || score < 50 ? "high" : score < 75 ? "medium" : "low";
+  // Jesse Dec 28: 65+ counts as good (green), 41-64 caution (yellow), 40 or lower high risk (red).
+  const riskLevel: RiskLevel = parody || score <= 40 ? "high" : score < 65 ? "medium" : "low";
 
   return {
     username,
