@@ -16,24 +16,16 @@ export default function Checkout() {
     initialTier && tierConfig[initialTier] ? initialTier : null
   );
   
-  // Payments go to the Catfish-Finder business PayPal account.
-  const paypalBusinessEmail = "bigjetty6@gmail.com";
+  // Stripe Payment Links (live account: Catfish-Finder). One link per plan.
+  const stripeLinks: Record<SubscriptionTier, string> = {
+    basic: "https://buy.stripe.com/6oUaEZ8LZfVMfAtedkaR200",
+    standard: "https://buy.stripe.com/aFadRb1jxcJAcoh2uCaR201",
+    premium: "https://buy.stripe.com/eVqfZj4vJgZQdsl4CKaR202",
+  };
 
-  const handlePayWithPayPal = () => {
+  const handlePayWithStripe = () => {
     if (!selectedTier) return;
-    const tier = tierConfig[selectedTier];
-    // Recurring monthly subscription via PayPal Payments Standard.
-    const params = new URLSearchParams({
-      cmd: "_xclick-subscriptions",
-      business: paypalBusinessEmail,
-      item_name: `Catfish-Finder ${tier.name} Plan`,
-      a3: tier.price.toFixed(2),
-      p3: "1",
-      t3: "M",
-      src: "1",
-      currency_code: "USD",
-    });
-    window.open(`https://www.paypal.com/cgi-bin/webscr?${params.toString()}`, "_blank", "noopener,noreferrer");
+    window.open(stripeLinks[selectedTier], "_blank", "noopener,noreferrer");
   };
 
   return (
@@ -136,9 +128,9 @@ export default function Checkout() {
               <div className="flex items-start gap-3">
                 <AlertCircle className="h-5 w-5 text-red-400 shrink-0 mt-0.5" />
                 <div>
-                  <h4 className="font-semibold text-red-300 mb-1">Important: Add Plan Name to Payment</h4>
+                  <h4 className="font-semibold text-red-300 mb-1">Important: Use Your Scan Email</h4>
                   <p className="text-sm text-zinc-300">
-                    When you pay on PayPal, please add <strong>"{selectedTier ? tierConfig[selectedTier].name : 'your plan name'}"</strong> in the note/message field. 
+                    When you pay, use the <strong>same email address</strong> you use for scans.
                     This helps us activate your subscription quickly!
                   </p>
                 </div>
@@ -149,13 +141,13 @@ export default function Checkout() {
             <Button 
               size="lg" 
               className="w-full text-lg py-6"
-              onClick={handlePayWithPayPal}
+              onClick={handlePayWithStripe}
               disabled={!selectedTier}
-              data-testid="button-pay-paypal"
+              data-testid="button-pay-stripe"
             >
               {selectedTier ? (
                 <>
-                  Pay ${tierConfig[selectedTier].price.toFixed(2)} with PayPal
+                  Pay ${tierConfig[selectedTier].price.toFixed(2)} — Secure Checkout
                   <ExternalLink className="h-4 w-4 ml-2" />
                 </>
               ) : (
@@ -164,7 +156,7 @@ export default function Checkout() {
             </Button>
             
             <p className="text-xs text-center text-muted-foreground mt-4">
-              Secure payment processed through PayPal. After payment, send a screenshot to verify your subscription.
+              Secure payment processed through Stripe. Use the same email you scan with so we can activate your plan.
             </p>
           </CardContent>
         </Card>

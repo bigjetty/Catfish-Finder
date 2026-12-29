@@ -20,7 +20,12 @@ import {
 } from "lucide-react";
 import { SiInstagram, SiFacebook, SiTiktok, SiLinkedin, SiSnapchat } from "react-icons/si";
 import { tierConfig, subscriptionTiers, type SubscriptionTier } from "@shared/schema";
-import PayPalMeButton from "@/components/PayPalMeButton";
+// Stripe Payment Links (live account: Catfish-Finder). One link per plan.
+const stripeLinks: Record<SubscriptionTier, string> = {
+  basic: "https://buy.stripe.com/6oUaEZ8LZfVMfAtedkaR200",
+  standard: "https://buy.stripe.com/aFadRb1jxcJAcoh2uCaR201",
+  premium: "https://buy.stripe.com/eVqfZj4vJgZQdsl4CKaR202",
+};
 import { ownerPhoto } from "@/assets/owner-photo";
 
 function AnimatedFishLogo({ className = "" }: { className?: string }) {
@@ -404,11 +409,14 @@ export default function Landing() {
                         </li>
                       ))}
                     </ul>
-                    <PayPalMeButton
-                      amount={tier.price.toFixed(2)}
-                      tier={tierKey}
+                    <Button
+                      className="w-full"
                       variant={isPopular ? "default" : "outline"}
-                    />
+                      data-testid={`button-stripe-${tierKey}`}
+                      onClick={() => window.open(stripeLinks[tierKey], "_blank", "noopener,noreferrer")}
+                    >
+                      Subscribe — ${tier.price.toFixed(2)}/mo
+                    </Button>
                   </CardContent>
                 </Card>
               );
