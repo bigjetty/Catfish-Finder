@@ -3,6 +3,8 @@
 // platforms. Real HTTP checks, no API keys. A platform that blocks or
 // rate-limits the check is reported as "unknown", never guessed.
 
+import { checkXExists } from "./profile-lookup";
+
 export interface SweepHit {
   platform: string;
   username: string;
@@ -29,7 +31,7 @@ const PLATFORMS: PlatformCheck[] = [
   { platform: "Reddit", url: (u) => `https://www.reddit.com/user/${u}` },
   { platform: "Telegram", url: (u) => `https://t.me/${u}`, verify: "telegram" },
   { platform: "Snapchat", url: (u) => `https://www.snapchat.com/add/${u}` },
-  { platform: "Pinterest", url: (u) => `https://www.pinterest.com/${u}/` },
+  { platform: "Pinterest", url: (u) => `https://www.pinterest.com/${u}/`, verify: "title" },
   { platform: "Twitch", url: (u) => `https://www.twitch.tv/${u}` },
   { platform: "GitHub", url: (u) => `https://github.com/${u}` },
 ];
@@ -47,6 +49,13 @@ export function usernameVariations(username: string): string[] {
 
 async function checkOne(check: PlatformCheck, username: string): Promise<SweepHit> {
   const url = check.url(username);
+  // X blocks scraping, but we have the official API: real verdict.
+  if (check.platform === "X (Twitter)") {
+    const exists = await checkXExists(username);
+    if (exists === true) return { platform: check.platform, username, url, status: "found" };
+    if (exists === false) return { platform: check.platform, username, url, status: "not_found" };
+    return { platform: check.platform, username, url, status: "unknown" };
+  }
   try {
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), 6000);

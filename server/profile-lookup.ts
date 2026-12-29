@@ -98,3 +98,27 @@ export async function diagnoseXLookup(username: string): Promise<{ tokenConfigur
     return { tokenConfigured: true, httpStatus: null, ok: false, error: `${err?.name || "Error"}: ${err?.message || "fetch failed"} ${cause}`.trim() };
   }
 }
+
+// Existence check for the username sweep: true = X API confirms the
+// account, false = X API says no such user (404), null = cannot tell
+// (no token, rate limit, network) — caller must report unknown.
+export async function checkXExists(username: string): Promise<boolean | null> {
+  const rawToken = process.env.X_BEARER_TOKEN;
+  const token = rawToken?.replace(/\s+/g, "").replace(/^Bearer/i, "").replace(/^"|"$/g, "");
+  if (!token || !username) return null;
+  try {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 8000);
+    const res = await fetch(
+      `https://api.x.com/2/users/by/username/${encodeURIComponent(username)}`,
+      { signal: controller.signal, headers: { Authorization: `Bearer ${token}` } },
+    );
+    clearTimeout(timer);
+    if (res.status === 404) return false;
+    if (!res.ok) return null;
+    const body: any = await res.json().catch(() => null);
+    return body?.data?.id ? true : null;
+  } catch {
+    return null;
+  }
+}
