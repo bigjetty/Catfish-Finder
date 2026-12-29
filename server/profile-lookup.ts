@@ -117,7 +117,11 @@ export async function checkXExists(username: string): Promise<boolean | null> {
     if (res.status === 404) return false;
     if (!res.ok) return null;
     const body: any = await res.json().catch(() => null);
-    return body?.data?.id ? true : null;
+    if (body?.data?.id) return true;
+    // X returns HTTP 200 with an errors array ("Could not find user")
+    // for missing usernames instead of a 404.
+    if (Array.isArray(body?.errors) && body.errors.length > 0) return false;
+    return null;
   } catch {
     return null;
   }
