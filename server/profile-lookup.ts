@@ -30,6 +30,7 @@ export interface LookedUpProfile {
   following?: number;
   posts?: number;
   joinedDate?: string; // "YYYY-MM"
+  verified?: boolean; // platform verified badge, as X reports it
 }
 
 export async function lookupXProfile(username: string): Promise<LookedUpProfile | null> {
@@ -63,6 +64,7 @@ export async function lookupXProfile(username: string): Promise<LookedUpProfile 
       following: Number.isFinite(metrics.following_count) ? metrics.following_count : undefined,
       posts: Number.isFinite(metrics.tweet_count) ? metrics.tweet_count : undefined,
       joinedDate: typeof d.created_at === "string" ? d.created_at.slice(0, 7) : undefined,
+      verified: typeof d.verified === "boolean" ? d.verified : undefined,
     };
   } catch {
     return null;

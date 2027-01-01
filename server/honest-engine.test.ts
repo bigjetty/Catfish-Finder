@@ -164,3 +164,53 @@ test("@AnistonJen8012 WITH entered figures+bio: following>>followers + celebrity
   const sum = 100 + r.scoreBreakdown.reduce((a, b) => a + b.points, 0);
   assert.equal(r.verificationScore, sum);
 });
+
+test("scoring Jan 1 2027: account under 6 months is -15, not -20", () => {
+  const r = analyzeProfile({
+    profileUrlOrUsername: "@newaccount",
+    platform: "twitter",
+    entered: { followers: 100, following: 100, posts: 50, joinedDate: "2026-09" },
+    now: NOW,
+  });
+  const age = r.dataPoints.find((d) => d.name === "Account age");
+  assert.ok(age && age.status === "warning" && age.points === -15, JSON.stringify(age));
+});
+
+test("scoring Jan 1 2027: follower ratio over 100:1 takes no points off", () => {
+  const r = analyzeProfile({
+    profileUrlOrUsername: "@lumixsv",
+    platform: "twitter",
+    entered: { followers: 2106, following: 20, posts: 500, joinedDate: "2020-01" },
+    now: NOW,
+  });
+  const ratio = r.dataPoints.find((d) => d.name === "Follower ratio");
+  assert.ok(ratio && ratio.status === "verified" && ratio.points === 0, JSON.stringify(ratio));
+});
+
+test("scoring Jan 1 2027: celebrity name + verified = 0, unverified = -15", () => {
+  const verified = analyzeProfile({
+    profileUrlOrUsername: "https://x.com/JenniferAniston",
+    platform: "twitter",
+    displayName: "Jennifer Aniston",
+    bio: "I am Jennifer Aniston, official account of Jennifer Aniston",
+    verified: true,
+    now: NOW,
+  });
+  const nameV = verified.dataPoints.find((d) => d.name === "Name matches a public figure");
+  assert.ok(nameV && nameV.status === "verified" && nameV.points === 0, JSON.stringify(nameV));
+  const claimV = verified.dataPoints.find((d) => d.name === "Bio claims to be a public figure");
+  assert.ok(claimV && claimV.status === "verified" && claimV.points === 0, JSON.stringify(claimV));
+
+  const unverified = analyzeProfile({
+    profileUrlOrUsername: "https://x.com/JenniferAniston",
+    platform: "twitter",
+    displayName: "Jennifer Aniston",
+    bio: "I am Jennifer Aniston, official account of Jennifer Aniston",
+    verified: false,
+    now: NOW,
+  });
+  const nameU = unverified.dataPoints.find((d) => d.name === "Name matches a public figure");
+  assert.ok(nameU && nameU.status === "warning" && nameU.points === -15, JSON.stringify(nameU));
+  const claimU = unverified.dataPoints.find((d) => d.name === "Bio claims to be a public figure");
+  assert.ok(claimU && claimU.status === "warning" && claimU.points === -25, JSON.stringify(claimU));
+});

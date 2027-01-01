@@ -28,6 +28,10 @@ export interface AnalyzeInput {
   platform?: string;
   displayName?: string;
   bio?: string;
+  // Platform-verified badge (from X API). Verified accounts are not
+  // penalized for carrying a public figure's name — they are the
+  // public figure. Undefined = unknown, treated as unverified.
+  verified?: boolean;
   entered?: EnteredStats;
   // Source label for the stats/bio: "you entered" by default, or
   // "X API — real profile data" when pulled live from X.
@@ -185,8 +189,13 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
     const bioCeleb = celebrityTokenIn(bio);
     if (bioCeleb && /\b(i am|i'm|im|this is|official account of|real)\b/i.test(bio)) {
       hits++;
-      checks.push(check("Bio claims to be a public figure", "warning", -25,
-        `The bio claims to be a public figure ("${bioCeleb}"). Real celebrities are verified through official channels — a random account saying "I am" them is the impersonator pattern.`, bioSource));
+      if (input.verified) {
+        checks.push(check("Bio claims to be a public figure", "verified", 0,
+          `The bio claims to be a public figure ("${bioCeleb}") and the platform shows this account as verified, so no points off for the claim.`, bioSource));
+      } else {
+        checks.push(check("Bio claims to be a public figure", "warning", -25,
+          `The bio claims to be a public figure ("${bioCeleb}"). Real celebrities are verified through official channels — a random account saying "I am" them is the impersonator pattern.`, bioSource));
+      }
     }
     if (hits === 0) {
       checks.push(check("Bio red-flag phrases", "verified", 0,
@@ -214,8 +223,13 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
     const display = typeof input.displayName === "string" ? input.displayName.trim() : "";
     const celeb = celebrityTokenIn(username) || (display ? celebrityTokenIn(display) : null);
     if (celeb) {
-      checks.push(check("Name matches a public figure", "warning", -15,
-        `The ${celebrityTokenIn(username) ? "username" : "display name"} contains "${celeb}", a public figure's name. Impersonation check needed — compare against the person's official verified account before trusting anything here.`, "real check"));
+      if (input.verified) {
+        checks.push(check("Name matches a public figure", "verified", 0,
+          `The ${celebrityTokenIn(username) ? "username" : "display name"} contains "${celeb}", a public figure's name, and the platform shows this account as verified — no points off for being the public figure.`, "real check"));
+      } else {
+        checks.push(check("Name matches a public figure", "warning", -15,
+          `The ${celebrityTokenIn(username) ? "username" : "display name"} contains "${celeb}", a public figure's name. Impersonation check needed — compare against the person's official verified account before trusting anything here.`, "real check"));
+      }
     }
     if (display) {
       const tokens = display.toLowerCase().replace(/[^a-z ]/g, "").split(/\s+/).filter((t) => t.length >= 3);
@@ -239,7 +253,7 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
       checks.push(check("Account age", "not_checked", 0,
         `Could not read the joined date (${statsSource}: "${entered.joinedDate}").`, statsSource));
     } else if (ageMonths < 6) {
-      checks.push(check("Account age", "warning", -20,
+      checks.push(check("Account age", "warning", -15,
         `${statsVerb} joined ${entered.joinedDate} — about ${ageMonths} month${ageMonths === 1 ? "" : "s"} old. Brand-new accounts claiming to be established people are a top impersonator tell.`, statsSource));
     } else if (ageMonths < 12) {
       checks.push(check("Account age", "warning", -10,
@@ -264,8 +278,10 @@ export function analyzeProfile(input: AnalyzeInput = { profileUrlOrUsername: "" 
       checks.push(check("Follower ratio", "warning", -15,
         `${statsVerb} ${followers.toLocaleString()} followers / ${following.toLocaleString()} following — following more than twice as many as follow back. Established public figures do not follow thousands of strangers.`, statsSource));
     } else if (ratio > 100) {
-      checks.push(check("Follower ratio", "warning", -15,
-        `${statsVerb} ${followers.toLocaleString()} followers / ${following.toLocaleString()} following — a ratio over 100:1 can mean bought followers.`, statsSource));
+      // No points off: a ratio over 100:1 is how a public figure's
+      // account normally looks (Jesse, Jan 1 2027).
+      checks.push(check("Follower ratio", "verified", 0,
+        `${statsVerb} ${followers.toLocaleString()} followers / ${following.toLocaleString()} following — a ratio over 100:1, normal for a public figure posting to an audience. No points off.`, statsSource));
     } else {
       checks.push(check("Follower ratio", "verified", 0,
         `${statsVerb} ${followers.toLocaleString()} followers / ${following.toLocaleString()} following (about ${ratio.toFixed(1)}:1) — a normal-looking ratio.`, statsSource));

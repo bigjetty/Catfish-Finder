@@ -263,6 +263,7 @@ export class MemStorage implements IStorage {
       platform: request.platform,
       displayName,
       bio,
+      verified: lookedUp?.verified,
       entered,
       statsSource,
       bioSource,
